@@ -41,6 +41,8 @@ OWNER_NOTE = ("Who owns this world (account-level player ID) and which character
               "needs Options > Enable experimental world edits and always writes a NEW world file. "
               "Switching a world between Standard and Custom difficulty is NOT offered: why it breaks "
               "ownership is not established (see docs/research/world_ownership.md).")
+OTHER_WORLDS_LIMIT = 20   # other worlds parsed for player-ID suggestions / account lookup
+_BRIEF_CACHE = {}         # (path, mtime, size) -> ownership.world_brief()
 TEMPLE_ID = "5E74232B4126EDE0BAEFF9856FFD03C6"   # starting stone (lodestones.json)
 SPUD_CACHE_DIR = os.path.join(dw_save.GAME_SAVED_DIR, "SpudCache")
 
@@ -627,15 +629,23 @@ class WorldTab(ttk.Frame):
         except Exception:
             return None, None
 
-    def _other_worlds(self):
+    def _other_worlds(self, limit=OTHER_WORLDS_LIMIT):
+        """ownership.world_brief() of up to `limit` other worlds (newest first), cached by
+        (mtime, size) so each file is parsed at most once while it is unchanged."""
         out = []
         cur = self.world.path if self.world is not None else None
         for p in self.ctx.list_worlds():
+            if len(out) >= limit:
+                break
             if cur and os.path.normcase(os.path.abspath(p)) == os.path.normcase(os.path.abspath(cur)):
                 continue
             try:
-                out.append(dw_spud.WorldFile(p))
-            except Exception:
+                st = os.stat(p)
+                key = (os.path.normcase(os.path.abspath(p)), st.st_mtime, st.st_size)
+                if key not in _BRIEF_CACHE:
+                    _BRIEF_CACHE[key] = dw_owner.world_brief(dw_spud.WorldFile(p))
+                out.append(_BRIEF_CACHE[key])
+            except (OSError, ValueError, LookupError):   # unreadable or not a world: skip it
                 continue
         return out
 
@@ -668,6 +678,10 @@ class WorldTab(ttk.Frame):
             messagebox.showinfo(TITLE, "This world has unsaved edits. Save or discard them first: the copy is "
                                 "made from the file on disk.", parent=self)
             return None
+        if w.changed_on_disk():
+            messagebox.showinfo(TITLE, "The world file changed on disk since it was opened. Reopen it (World "
+                                "row > Revert) before making a copy.", parent=self)
+            return None
         others = self._other_worlds()
         suggestions = dw_owner.suggest_player_ids(others)
         account = dw_owner.find_account(guid, [w] + others)
@@ -691,14 +705,25 @@ class WorldTab(ttk.Frame):
             messagebox.showerror(TITLE, str(e), parent=self)
             return None
         dest = os.path.join(folder, file_name + ".sav")
+        try:
+            issues = dw_owner.difficulty_info(w)["issues"]
+        except (ValueError, LookupError):
+            issues = ["the difficulty fields could not be read"]
+        damage = ""
+        if issues:
+            damage = ("\n\nWARNING: this world's difficulty fields look damaged, possibly by another tool's "
+                      "Standard/Custom switch, which is reported to break chest and totem ownership:\n- %s\n"
+                      "The copy keeps them as they are, so owner-bound features may still not work in it."
+                      % "\n- ".join(issues))
         if confirm and not messagebox.askyesno(
                 TITLE, "Write a NEW world file\n%s\n\nowned by player ID %r and character %s (%s)%s?\n\n"
-                "EXPERIMENTAL and untested in game. The original world is not changed. The new world gets "
-                "a new world GUID, so both can sit side by side. If chests or beds don't work for you "
-                "in the copy, delete it and keep using the original.\n\nClose the game first; if the copy "
-                "doesn't show up correctly, delete Saved\\SpudCache\\* with the game closed."
+                "EXPERIMENTAL and untested in game. It was designed without a real dedicated-server world "
+                "to compare against. The original world is not changed. The new world gets a new world "
+                "GUID, so both can sit side by side. If chests or beds don't work for you in the copy, "
+                "delete it and keep using the original.%s\n\nClose the game first; if the copy doesn't "
+                "show up correctly, delete Saved\\SpudCache\\* with the game closed."
                 % (dest, player_id, cname, guid,
-                   ", taking over the objects of %s" % previous_owner if previous_owner else ""),
+                   ", taking over the objects of %s" % previous_owner if previous_owner else "", damage),
                 icon="warning", default=messagebox.NO, parent=self):
             return None
         force = False

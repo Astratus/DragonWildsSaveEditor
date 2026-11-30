@@ -998,8 +998,11 @@ class WorldFile:
             if c.children is not None:
                 out.append((c.magic, c.header, len(c.children)))
                 stack.extend(reversed(c.children))
-            elif c.magic in (b"PROP", b"CINF") and skip_prop:
-                out.append((c.magic, None, None))   # compared value by value in _verify_new
+            elif skip_prop and (c.magic == b"PROP" or (
+                    c.magic == b"CINF" and c.parent is not None and c.parent.magic == b"INFO")):
+                # compared in _verify_new (PROP values; INFO/CINF raw or value by value). Any
+                # other CINF leaf (none seen so far) is compared byte for byte here.
+                out.append((c.magic, None, None))
             else:
                 out.append((c.magic, c.data, None))
         return out
@@ -1311,7 +1314,10 @@ class WorldFile:
             ok = True
         finally:
             if not ok:
-                os.remove(dest)   # only ever the file this call created
+                try:
+                    os.remove(dest)   # only ever the file this call created
+                except OSError:
+                    pass              # keep the original error visible
         return {"path": dest, "size": len(new), "edits": len(self._expect) + len(self._cinf_expect)}
 
 

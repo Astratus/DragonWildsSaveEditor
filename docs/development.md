@@ -149,6 +149,7 @@ dragonwilds_save_editor/     the application package
   spud.py                    clean-room world-save (.sav, SPUD) reader and experimental writer
   lodestones.py              world lodestones: list; activate/remove the four fixed ones (experimental)
   world_settings.py          world name, password, crossplay, clock, difficulty (experimental; both copies)
+  ownership.py               world/object ownership (read-only), difficulty-field checks, local copy (experimental)
   map.py                     fog of war, Sanguine Urns and kebbit burrows in the character save
   questline.py               the linear, revert-only main-quest checkpoint engine
   paths.py                   bundled-resource, user-data and game-save paths

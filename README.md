@@ -117,7 +117,7 @@ No, by design. You can only revert to verified checkpoints, so the game plays ev
 No. It makes no network connections at all, including **Help > Update item catalog**, which reads your installed game. See [Offline and private](#offline-and-private).
 
 **Does it work in multiplayer or on other people's worlds?**
-It isn't meant for that and has no multiplayer features. The one exception is single-player: an experimental option writes a new *local* copy of a world you copied from a dedicated server, so you can keep playing it on your own (see [docs/SCOPE.md](docs/SCOPE.md#what-it-edits)).
+It isn't meant for that and has no multiplayer features. It never touches a live session or server. One experimental option works on files only: from a copy of a world you already have (from a dedicated server or a friend's game), it writes a new local world file owned by your character (see [docs/SCOPE.md](docs/SCOPE.md#what-it-edits)).
 
 **My edits vanished when I started the game.**
 That is almost always Steam Cloud. See [Safety first](#safety-first).

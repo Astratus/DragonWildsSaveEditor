@@ -38,7 +38,7 @@ Target: RuneScape: Dragonwilds build 1.0.2.x, character save `Version` 86.
 - **Ownership:** see who owns the world (the player ID), which characters own its chests, personal chests and bed claims, and the world's difficulty fields, with a warning if they are inconsistent (read-only).
 - **Local copy (experimental, needs Options > Enable experimental world edits):** bring a world home from a dedicated server or a friend's game by writing a **new** world file owned by your player ID and the open character. The original file is never changed. Optionally, the chests, personal chest and bed claim of one other character move to the open character. See [research/world_ownership.md](research/world_ownership.md).
 
-Switching a world between Standard and Custom difficulty is **not** offered. Another tool's two-byte switch is known to break chest and totem ownership, and the cause could not be established, so the editor only detects the damage it leaves behind.
+Switching a world between Standard and Custom difficulty is **not** offered. Another tool's two-byte switch is reported to break chest and totem ownership, and the cause could not be established, so the editor only detects the damage it leaves behind.
 
 None of the world edits have been tested in game (see [Tested status](#tested-status)).
 
@@ -49,7 +49,7 @@ None of the world edits have been tested in game (see [Tested status](#tested-st
 - **No arbitrary quest steps.** You can't set quest variables by hand or pick a step that isn't a known, verified checkpoint.
 - **No tutorial quests.** First Steps, Getting Started, Ratcatcher and Rune Mysteries depend on hidden hand-offs, start-area trigger volumes and one-time pickups. They are excluded.
 - **No side quests**, apart from the hidden helper records some main quests use.
-- **No multiplayer features**, and none will be added. The editor never connects to, hosts, joins or edits a live session, and offers nothing that gives an advantage in shared play. The one server-related feature is single-player only: it turns a *copy* of a world file into a new local world that you play on your own.
+- **No multiplayer features**, and none will be added. The editor never connects to, hosts, joins or changes a live session or a server. The one server-related feature works only on files: from a copy of a world you already have (from a dedicated server or a friend's game), it writes a new local world file. That file is an ordinary local world, like any other.
 - **No game-file mods.** Only save files are read and written.
 - **No difficulty-mode switching** (Standard to Custom or back). Third-party reports say it breaks ownership of chests and protection totems.
 - Adding new world progress tags isn't supported. It also doesn't update the game's own `.sav.backup` copy.
@@ -100,7 +100,7 @@ Current line: 24 checkpoints, 17 very high, 4 high and 3 medium (disabled). The 
    `%LOCALAPPDATA%\DragonwildsSaveEditor\backups\pre-quest_<stamp>\` or `...\pre-world-edit_<stamp>\`, and the copies are hash-verified. Quest state lives partly in the world files, so this snapshot is the complete rollback.
 3. **Refuses to save while the game is running.** The game holds saves in memory and would overwrite your edit, or the files could clash.
 4. **Byte-exact round trip.** The character file is rewritten in exactly the game's own formatting (tabs, line endings, number text, field order). Loading and saving an unedited file gives identical bytes. A `selftest` checks this.
-5. **Verify after write.** Files are written to a temporary file, read back and checked, then swapped into place. World saves also refuse to save if the file changed on disk since you opened it.
+5. **Verify after write.** Files are written to a temporary file, read back and checked, then swapped into place. World saves also refuse to save if the file changed on disk since you opened it. The experimental local copy never touches the original: it writes a **new** file (it refuses if that file exists), re-reads and verifies it, and deletes it again if the check fails.
 6. **Unknown fields are never touched** (`Backup`, `HistoricCorruption`, `SaveCount`, the character GUID).
 7. **Edits stay in memory until you press Save.** The app warns you about unsaved character and world edits when you close it or switch worlds.
 

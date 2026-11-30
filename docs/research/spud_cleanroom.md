@@ -83,6 +83,9 @@ Uses the world-settings `WorldFile.set_custom_info()` for INFO/CINF edits; added
   project's own `spud.py`, `gui/context.py`, `gui/app.py`, `gui/world_tab.py` and tests.
 - Real saves: the two local worlds, their game `.backup` files, an older copy of World A and
   one character save, copied into a fresh private temp folder and probed read-only there.
+- Also used: Unreal Engine's documented delta serialization of map properties (a keys-to-remove
+  count and those keys, then the entry count and the entries), to read the first u32 of
+  `CustomDifficultySettings`.
 - Not opened: any source code of OogaBoogaCode/RSDWSaveEditor,
   haithemobeidi/RSDragonWilds-WorldEditor (including `parser.py`, named in its BUGS.md),
   B1GM4NT1NGS/RSDRagonwilds-Server-to-local-coverter or any other third-party Dragonwilds tool.

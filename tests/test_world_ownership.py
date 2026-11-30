@@ -72,8 +72,15 @@ def tag_key(tag):
     return tagged("TagName", ("NameProperty", []), FS(tag)) + FS("None")
 
 
+ACCOUNTS = {HOST: HOST_ACCT, GUEST: GUEST_ACCT, OTHER: OTHER_ACCT}
+NAMES = {HOST: "HostHero", GUEST: "GuestHero", OTHER: "Other"}
+
+
 def build_owned_world(owner=SERVER_ID, beds=((HOST, HOST_ACCT), (OTHER, OTHER_ACCT)),
-                      custom=b"\0\0\0\0\0\0\0\0", cinf_extra=(), personal_owner=HOST):
+                      custom=b"\0\0\0\0\0\0\0\0", cinf_extra=(), personals=(HOST,),
+                      chests=((HOST, ""), (HOST, HOST_ACCT), (OTHER, "")), drop_cinf=(), cinf_raw=None):
+    """personals: owner GUID per personal chest (each also has an OwnershipComponent naming the
+    same owner and account). drop_cinf: CINF keys to leave out. cinf_raw: replaces the CINF bytes."""
     keys = ["VERSION", "GUID_A", "GUID_B", "GUID_C", "GUID_D", "WorldName", "SurvivalDifficulty",
             "HardcoreState"] + [k for k, _v in cinf_extra] + \
         ["SessionPrivacy", "SessionPasswd", "WorldOwnerId", "WorldNameOwner"]
@@ -81,8 +88,11 @@ def build_owned_world(owner=SERVER_ID, beds=((HOST, HOST_ACCT), (OTHER, OTHER_AC
     vals = [struct.pack("<I", 9), g[0:4], g[4:8], g[8:12], g[12:16], FS("Server World"),
             struct.pack("<I", 0), struct.pack("<I", 1)] + [v for _k, v in cinf_extra] + \
         [struct.pack("<I", 2), FS("secret"), FS(owner), FS(owner)]
+    kept = [(k, v) for k, v in zip(keys, vals) if k not in drop_cinf]
+    cinf = cinf_raw if cinf_raw is not None else \
+        strtab([k for k, _v in kept]) + prop_block([v for _k, v in kept])
     info_hdr = b"\x08\x00" + VER + b"\0\0\0\0" + b"\xff" + b"\0\0\0\0" + FS("2026-11-25T00:00:00.000Z")
-    info = chunk(b"INFO", info_hdr + chunk(b"CINF", strtab(keys) + prop_block(vals)))
+    info = chunk(b"INFO", info_hdr + chunk(b"CINF", cinf))
     # ---- GLOB: PersistenceSubsystem with WorldSaveSettings
     gclasses = [O.PERSISTENCE_CLASS]
     gprops = ["WorldSaveSettings", "WorldSaveGuid", "WorldName", "WorldSlotName", "SurvivalDifficulty",
@@ -111,8 +121,9 @@ def build_owned_world(owner=SERVER_ID, beds=((HOST, HOST_ACCT), (OTHER, OTHER_AC
         classes[2]: [("OwnershipComponent", None, 40), ("bCanBeDamaged", None, 0)],
         classes[3]: [("OwningPlayerId", None, 30), ("InnerGuid", "OwningCharacterGuid", 23),
                      ("bIsPrivatelyOwned", None, 0)],
-        classes[4]: [("InnerGuid", "OwnerCharacterGuid", 23), ("OwnerAccountGuidStr", None, 30),
-                     ("OwnerCharacterDisplayName", None, 30), ("bCanBeDamaged", None, 0)],
+        classes[4]: [("OwnershipComponent", None, 40), ("InnerGuid", "OwnerCharacterGuid", 23),
+                     ("OwnerAccountGuidStr", None, 30), ("OwnerCharacterDisplayName", None, 30),
+                     ("bCanBeDamaged", None, 0)],
         classes[5]: [("OriginalCharacterNames", None, 64)],
     }
     m = meta(classes, props, defs)
@@ -126,14 +137,20 @@ def build_owned_world(owner=SERVER_ID, beds=((HOST, HOST_ACCT), (OTHER, OTHER_AC
     reg = chunk(b"NOBJ", struct.pack("<I", 1) + FS("GameplayObjectRegistry_1") + b"\0\0\0\0" + VER + CORA +
                 chunk(b"PROP", prop_block([bed_rec])))
 
+    def comp(owner_guid, acct):
+        return struct.pack("<I", 3) + prop_block([FS(acct), gb(owner_guid), b"\x01"])
+
     def chest(i, owner_guid, acct=""):
-        comp = struct.pack("<I", 3) + prop_block([FS(acct), gb(owner_guid), b"\x01"])
         hdr = struct.pack("<I", 2) + bytes([i]) * 16 + bytes(48) + b"\x01" + VER + struct.pack("<I", 0)
-        return chunk(b"SPWN", hdr + CORA + chunk(b"PROP", prop_block([comp, b"\x01"])))
-    personal_hdr = struct.pack("<I", 4) + b"\x77" * 16 + bytes(48) + b"\x01" + VER + struct.pack("<I", 0)
-    personal = chunk(b"SPWN", personal_hdr + CORA + chunk(b"PROP", prop_block(
-        [gb(personal_owner), FS(HOST_ACCT if personal_owner == HOST else GUEST_ACCT), FS("HostHero"), b"\x01"])))
-    sats = chest(1, HOST) + chest(2, HOST, HOST_ACCT) + chest(3, OTHER) + personal
+        return chunk(b"SPWN", hdr + CORA + chunk(b"PROP", prop_block([comp(owner_guid, acct), b"\x01"])))
+
+    def personal(i, owner_guid):
+        hdr = struct.pack("<I", 4) + bytes([0x70 + i]) * 16 + bytes(48) + b"\x01" + VER + struct.pack("<I", 0)
+        return chunk(b"SPWN", hdr + CORA + chunk(b"PROP", prop_block(
+            [comp(owner_guid, ACCOUNTS[owner_guid]), gb(owner_guid), FS(ACCOUNTS[owner_guid]),
+             FS(NAMES[owner_guid]), b"\x01"])))
+    sats = b"".join(chest(i + 1, gg, a) for i, (gg, a) in enumerate(chests)) + \
+        b"".join(personal(i, gg) for i, gg in enumerate(personals))
     levl = chunk(b"LEVL", FS("L_World") + VER + m + chunk(b"LATS", gs + reg) + chunk(b"SATS", sats) +
                  chunk(b"DATS", b""))
     return chunk(b"SAVE", info + glob + chunk(b"LVLS", levl))
@@ -172,7 +189,7 @@ class ReadTests(unittest.TestCase):
     def test_characters_and_objects(self):
         chars = {c["guid"]: c for c in O.ownership_summary(self.w)["characters"]}
         self.assertEqual(chars[HOST]["name"], "HostHero")
-        self.assertEqual((chars[HOST]["containers"], chars[HOST]["personal"], chars[HOST]["beds"]), (2, 1, 1))
+        self.assertEqual((chars[HOST]["containers"], chars[HOST]["personal"], chars[HOST]["beds"]), (3, 1, 1))
         self.assertEqual((chars[OTHER]["containers"], chars[OTHER]["beds"]), (1, 1))
         self.assertEqual(chars[GUEST]["account"], GUEST_ACCT)
         self.assertEqual(O.find_account(GUEST.lower(), [self.w]), GUEST_ACCT)
@@ -327,8 +344,9 @@ class MakeLocalTests(CinfAndSaveAsTests):
         recs = O.owned_objects(w)
         self.assertFalse([r for r in recs if r["guid"] == HOST])
         conts = [r for r in recs if r["kind"] == "container"]
-        self.assertEqual(sorted(r["guid"] for r in conts), sorted([GUEST, GUEST, OTHER]))
-        self.assertEqual(sorted(r["account"] for r in conts), ["", "", GUEST_ACCT])   # OwningPlayerId moved too
+        self.assertEqual(sorted(r["guid"] for r in conts), sorted([GUEST, GUEST, GUEST, OTHER]))
+        # every non-empty OwningPlayerId of a moved container now names the new owner's account
+        self.assertEqual(sorted(r["account"] for r in conts), ["", "", GUEST_ACCT, GUEST_ACCT])
         pc = [r for r in recs if r["kind"] == "personal chest"][0]
         self.assertEqual((pc["guid"], pc["account"]), (GUEST, GUEST_ACCT))
         self.assertEqual(w.object_by_key(pc["key"]).prop("OwnerCharacterDisplayName").value, "GuestHero")
@@ -343,7 +361,7 @@ class MakeLocalTests(CinfAndSaveAsTests):
 
     def test_existing_bed_and_personal_chest_are_not_doubled(self):
         with open(self.src, "wb") as f:
-            f.write(build_owned_world(beds=((HOST, HOST_ACCT), (GUEST, GUEST_ACCT)), personal_owner=GUEST))
+            f.write(build_owned_world(beds=((HOST, HOST_ACCT), (GUEST, GUEST_ACCT)), personals=(GUEST,)))
         dest, rep = self.make(previous_owner=HOST, account=GUEST_ACCT)
         w = S.WorldFile(dest)
         beds = [r["guid"] for r in O.owned_objects(w) if r["kind"] == "bed claim"]
@@ -370,6 +388,161 @@ class MakeLocalTests(CinfAndSaveAsTests):
     def test_suggest_player_ids(self):
         ws = [S.WorldFile.from_bytes(build_owned_world(owner=o)) for o in ("Me#1", "Me#1", "Friend#2")]
         self.assertEqual(O.suggest_player_ids(ws), ["Me#1", "Friend#2"])
+        briefs = [O.world_brief(w) for w in ws] + [{"owner_id": None, "characters": []}]
+        self.assertEqual(O.suggest_player_ids(briefs), ["Me#1", "Friend#2"])
+        self.assertEqual(O.find_account(GUEST, briefs), GUEST_ACCT)
+
+    def write_src(self, **kw):
+        with open(self.src, "wb") as f:
+            f.write(build_owned_world(**kw))
+
+    def assert_refused(self, **kw):
+        before = _sha(self.src)
+        with self.assertRaises(ValueError) as cm:
+            self.make(**kw)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "Home.sav")))
+        self.assertEqual(_sha(self.src), before)
+        return str(cm.exception)
+
+    def test_container_account_needs_target_account(self):
+        """Review 1: a moved container with a non-empty OwningPlayerId must never keep the previous
+        owner's account; with the target account unknown (find_account -> None) it is refused."""
+        self.write_src(beds=((OTHER, OTHER_ACCT),), personals=(), chests=((HOST, ""), (HOST, HOST_ACCT)))
+        msg = self.assert_refused(previous_owner=HOST, account=None)
+        self.assertIn("account", msg)
+        with mock.patch.object(O, "find_account", return_value=None):
+            self.assertIsNone(O.find_account(GUEST, []))
+            self.assert_refused(previous_owner=HOST, account=O.find_account(GUEST, []))
+        dest, rep = self.make(previous_owner=HOST, account=GUEST_ACCT)
+        conts = [r for r in O.owned_objects(S.WorldFile(dest)) if r["kind"] == "container"]
+        self.assertEqual(sorted((r["guid"], r["account"]) for r in conts), [(GUEST, ""), (GUEST, GUEST_ACCT)])
+
+    def test_no_account_needed_when_no_account_field_is_written(self):
+        """needs_account counts only fields that will be written."""
+        self.write_src(beds=((OTHER, OTHER_ACCT),), personals=(), chests=((HOST, ""), (HOST, "")))
+        dest, rep = self.make(previous_owner=HOST, account=None)
+        conts = [r for r in O.owned_objects(S.WorldFile(dest)) if r["kind"] == "container"]
+        self.assertEqual([(r["guid"], r["account"]) for r in conts], [(GUEST, ""), (GUEST, "")])
+
+    def test_target_already_owns_a_personal_chest(self):
+        """The host keeps a personal chest; taking over the guest's objects must leave the guest's
+        personal chest WHOLE (its OwnershipComponent too)."""
+        self.write_src(personals=(HOST, GUEST), beds=((HOST, HOST_ACCT), (GUEST, GUEST_ACCT)))
+        dest, rep = self.make(char_guid=HOST, char_name="HostHero", previous_owner=GUEST, account=HOST_ACCT)
+        w = S.WorldFile(dest)
+        orig = S.WorldFile(self.src)
+        for o in w.all_objects():
+            if o.prop(O.PERSONAL_GUID) is not None:
+                a = orig.object_by_key(o.key)
+                self.assertEqual(o.prop(O.PERSONAL_GUID).raw, a.prop(O.PERSONAL_GUID).raw)
+                self.assertEqual(o.prop("OwnershipComponent/" + O.OWNING_GUID_SUFFIX).raw,
+                                 a.prop("OwnershipComponent/" + O.OWNING_GUID_SUFFIX).raw)
+        self.assertEqual(len(rep["skipped"]), 2)   # personal chest + bed claim
+        self.assertTrue(any("personal chest" in s for s in rep["skipped"]))
+
+    def test_previous_owner_with_two_personal_chests(self):
+        self.write_src(personals=(HOST, HOST))
+        dest, rep = self.make(previous_owner=HOST, account=GUEST_ACCT)
+        recs = O.owned_objects(S.WorldFile(dest))
+        self.assertEqual([r["guid"] for r in recs if r["kind"] == "personal chest"], [HOST, HOST])
+        self.assertTrue(any("can only take one" in s for s in rep["skipped"]))
+        # their ownership components stay with the host too
+        self.assertEqual(sorted(r["guid"] for r in recs if r["kind"] == "container"),
+                         sorted([GUEST, GUEST, OTHER, HOST, HOST]))
+
+    def test_moved_personal_chest_moves_whole(self):
+        dest, rep = self.make(previous_owner=HOST, account=GUEST_ACCT)
+        w = S.WorldFile(dest)
+        o = [o for o in w.all_objects() if o.prop(O.PERSONAL_GUID) is not None][0]
+        self.assertEqual(o.prop(O.PERSONAL_GUID).value, GUEST)
+        self.assertEqual(o.prop("OwnershipComponent/" + O.OWNING_GUID_SUFFIX).value, GUEST)
+        self.assertEqual(o.prop("OwnershipComponent/OwningPlayerId").value, GUEST_ACCT)
+
+    def test_empty_character_name_refused_for_personal_chest(self):
+        msg = self.assert_refused(previous_owner=HOST, account=GUEST_ACCT, char_name="")
+        self.assertIn("name", msg)
+
+    def test_missing_expected_fields_refused(self):
+        for key in ("WorldNameOwner", "GUID_C", "WorldName"):
+            with self.subTest(missing=key):
+                self.write_src(drop_cinf=(key,))
+                msg = self.assert_refused(account=GUEST_ACCT, world_name="Home")
+                self.assertIn(key, msg)
+
+    def test_final_consistency_check(self):
+        w = S.WorldFile.from_bytes(build_owned_world())
+        with mock.patch.object(O, "world_owner", return_value={"consistent": False, "owner_id": None,
+                                                                 "fields": []}):
+            with self.assertRaises(S.FormatError):
+                O.apply_local(w, "Me#1", GUEST)
+        w = S.WorldFile.from_bytes(build_owned_world())
+        with mock.patch.object(O, "world_identity", return_value={"guid": "X", "cinf_guid": "Y"}):
+            with self.assertRaises(S.FormatError):
+                O.apply_local(w, "Me#1", GUEST)
+
+    def test_difficulty_damage_is_reported(self):
+        self.write_src(custom=b"\x01\0\0\0\0\0\0\0")
+        dest, rep = self.make(account=GUEST_ACCT)
+        self.assertTrue(rep["difficulty_issues"])
+        self.assertTrue(any(n.startswith("WARNING") for n in rep["notes"]))
+
+    def test_slot_names(self):
+        self.assertEqual(O.check_slot_name("  My World.sav "), "My World")
+        self.assertEqual(O.check_slot_name("My World.SAV"), "My World")
+        for bad in ("NUL", "con", "Com1", "lpt9.txt", "aux.sav"):
+            with self.assertRaises(ValueError):
+                O.check_slot_name(bad)
+        self.assertEqual(O.check_slot_name("Console"), "Console")
+
+
+class CinfStrictnessTests(unittest.TestCase):
+    """Saves without CINF edits must not depend on decoding CINF."""
+
+    def setUp(self):
+        p = mock.patch.object(S, "_game_is_running", return_value=False)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_undecodable_cinf_still_saves_other_edits(self):
+        bad = strtab(["A", "B"]) + struct.pack("<I", 1) + struct.pack("<I", 0) + struct.pack("<I", 1) + b"\x00"
+        raw = build_owned_world(cinf_raw=bad)
+        w = S.WorldFile.from_bytes(raw)
+        with self.assertRaises((LookupError, ValueError)):   # refuses to edit a table it can't re-encode
+            w.set_custom_info("A", b"")
+        self.assertFalse(w.dirty)
+        ps = O.persistence_object(w)
+        w.set_raw_property(ps, O.WS + "OwnerName", FS("x"))
+        w._verify_new(S.WorldFile.validate_bytes(w.to_bytes()))
+        with tempfile.TemporaryDirectory() as d:
+            res = w.save_as(os.path.join(d, "out.sav"))
+            self.assertEqual(bytes(S.WorldFile(res["path"])._cinf_chunk().data), bad)
+
+    def test_unedited_cinf_compared_bytewise(self):
+        w = S.WorldFile.from_bytes(build_owned_world())
+        ps = O.persistence_object(w)
+        w.set_raw_property(ps, O.WS + "OwnerName", FS("x"))
+        other = S.WorldFile.from_bytes(build_owned_world())
+        other.set_raw_property(O.persistence_object(other), O.WS + "OwnerName", FS("x"))
+        other.set_custom_info("SessionPrivacy", b"\0\0\0\0")
+        with self.assertRaises(S.FormatError):
+            w._verify_new(S.WorldFile.validate_bytes(other.to_bytes()))
+
+    def test_save_as_cleanup_error_does_not_mask_failure(self):
+        w = S.WorldFile.from_bytes(build_owned_world())
+        w.set_custom_info("SessionPrivacy", b"\0\0\0\0")
+        real = w._verify_new
+        calls = []
+
+        def flaky(new):
+            calls.append(1)
+            if len(calls) == 2:
+                raise S.FormatError("simulated read-back failure")
+            return real(new)
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(w, "_verify_new", side_effect=flaky), \
+                    mock.patch.object(S.os, "remove", side_effect=OSError("locked")):
+                with self.assertRaisesRegex(S.FormatError, "simulated"):
+                    w.save_as(os.path.join(d, "x.sav"))
 
 
 @unittest.skipUnless(H.test_worlds(), "set DW_TEST_WORLD to world .sav file(s) to run real-world tests")
@@ -478,6 +651,27 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(O.world_identity(w)["name"], "Server World (local)")
         rep2 = tab.make_local_copy(player_id="Me#1", confirm=False)
         self.assertEqual(os.path.basename(rep2["path"]), "Server World (local) 2.sav")
+        rep3 = tab.make_local_copy(player_id="Me#1", file_name="Typed name.sav", confirm=False)
+        self.assertEqual(os.path.basename(rep3["path"]), "Typed name.sav")   # typed .sav stripped
+        n_files = len(os.listdir(self.dir))
+        with mock.patch.object(messagebox, "showerror") as err:
+            self.assertIsNone(tab.make_local_copy(player_id="Me#1", file_name="NUL", confirm=False))
+            err.assert_called_once()
+        # account of the open character unknown -> refused, nothing written (review 1)
+        with mock.patch.object(WT.dw_owner, "find_account", return_value=None), \
+                mock.patch.object(messagebox, "showerror") as err:
+            self.assertIsNone(tab.make_local_copy(player_id="Me#1", previous_owner=HOST,
+                                                  file_name="No account", confirm=False))
+            err.assert_called_once()
+            self.assertIn("account", err.call_args[0][1])
+        self.assertEqual(len(os.listdir(self.dir)), n_files)
+        # the world changed on disk since it was opened -> refused
+        with open(self.src, "wb") as f:
+            f.write(build_owned_world(owner="Changed#1"))
+        with mock.patch.object(messagebox, "showinfo") as info:
+            self.assertIsNone(tab.make_local_copy(player_id="Me#1", file_name="Stale", confirm=False))
+            info.assert_called_once()
+        self.assertEqual(len(os.listdir(self.dir)), n_files)
 
     def test_app_options_menu(self):
         from dragonwilds_save_editor.gui import app as A
