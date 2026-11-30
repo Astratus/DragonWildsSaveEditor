@@ -28,6 +28,7 @@ installed console script; from a source checkout use
     dwsave "MyCharacter#1.json" set-skill Mining --level 60
     dwsave "MyCharacter#1.json" --dry-run set-skill Magic --xp 200000
     dwsave "MyCharacter#1.json" selftest
+    dwsave chars list                      (character files: see characters.py)
 
 Library use:
     from dragonwilds_save_editor.save import SaveFile
@@ -818,6 +819,10 @@ def main(argv=None):
     if argv and argv[0] == "catalog":
         # dwsave catalog build|status: the catalog module's own command line.
         return catalog.main(argv[1:])
+    if argv and argv[0] in ("chars", "characters"):
+        # dwsave chars list|duplicate|rename|delete|export|import: character file management.
+        from . import characters
+        return characters.main(argv[1:])
     a = build_parser().parse_args(argv)
     try:
         try:
