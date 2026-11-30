@@ -1,7 +1,7 @@
 # Character save format
 
 This page describes the RuneScape: Dragonwilds **character** save (`SaveCharacters\<CharacterName>.json`) as far as the community understands it, and how to edit it without breaking it.
-It applies to save `Version` 86 (patch 1.0.1 and later); the editor opens saves with any other `Version` read-only ([SCOPE.md](SCOPE.md#safety-model)). World saves (`SaveGames\<WorldName>.sav`) use a different, binary format (SPUD) and are not covered here; see [research/world_save_survey.md](research/world_save_survey.md) for what is known about them. The one exception is [chest and container inventories](#containers-in-world-saves), which world saves store as JSON in this same format.
+It applies to save `Version` 86 (patch 1.0.1 and later); the editor opens saves with any other `Version` read-only ([SCOPE.md](SCOPE.md#safety-model)). World saves (`SaveGames\<WorldName>.sav`) use a different, binary format (SPUD) and are mostly not covered here; see [research/world_save_survey.md](research/world_save_survey.md) for what is known about them. The exceptions are [chest and container inventories](#containers-in-world-saves), which world saves store as JSON in this same format, and [the last section](#world-saves-property-types-and-embedded-json), on the property types and embedded JSON the editor's advanced views handle.
 
 Jagex does not document this format. Everything below was worked out from real saves and cross-checked against other community editors, so treat it as best current knowledge rather than a specification.
 
@@ -18,6 +18,7 @@ Jagex does not document this format. Everything below was worked out from real s
 - [Safe editing procedure](#safe-editing-procedure)
 - [Containers in world saves](#containers-in-world-saves)
 - [Data files](#data-files)
+- [World saves: property types and embedded JSON](#world-saves-property-types-and-embedded-json)
 
 ## Identifiers
 
@@ -215,3 +216,34 @@ These files ship in the package's `data` folder:
 | `catalog/` | The item catalog (above). |
 
 Where each file comes from is recorded in [LICENSING.md](LICENSING.md), and the sources are credited in [CREDITS.md](../CREDITS.md).
+
+## World saves: property types and embedded JSON
+
+World saves are SPUD files (see `spud.py` and [research/spud_cleanroom.md](research/spud_cleanroom.md)). Each object's properties are stored in class-definition order, each with a SPUD storage type. The World tab's **Advanced browser** shows every one; with **Options > Enable experimental world edits** on, it edits these types only:
+
+| Type codes | Type | Edit input | Size |
+|---|---|---|---|
+| 0-7 | UInt8 ... Int64 | a whole number in the type's range | fixed |
+| 8, 9 | Float, Double | a finite number | fixed |
+| 20, 21 | Vector, Rotator | three finite numbers; the stored float width (3 x float or 3 x double) is kept | fixed |
+| 23 | Guid | 32 hex digits (dashes and braces are ignored) | fixed |
+| 30, 31 | String, Name | any text without NUL; ASCII is written as 8-bit, anything else as UTF-16 | may change |
+| 0x1000 + one of the above (not vectors) | Array | a JSON list of the element type, at most 65535 elements (u16 count) | may change |
+
+Everything else (Transform 22, CustomStruct 29, Text 32, Component 40, Record 64, any value whose bytes don't decode as their type, and any value holding NaN or infinity) is read-only and shown as its size in bytes. A string that holds embedded JSON is read-only as free text. Size changes are structurally safe for these types: the writer rebuilds the PROP offset table and every ancestor chunk length, then re-parses the output and checks that only the edited values changed. Whether the game accepts the new value is a separate, unknown question. A property path that occurs twice on one object is refused, because an edit by path could hit the other one.
+
+**Sensitive edits** need a specific warning and a second confirmation. An object is quest-sensitive when its class name, or the class of one of its components, contains WorldProgressManager, WorldEvent, seal, altar, door, gate, barrier, switch, lever, trigger, statue, puzzle, quest, BuriedChest or BuriedLever, or when it has a `SwitchState` property at any depth (`SwitchState/...` or `Comp/SwitchState/...`) or chest state (`ChestState`, `bRespawnDisabled`, `RespawnTimer*`). Player-built pieces (a non-empty `BuildingPieceID`) are exempt from these object rules. Independently of the object, ownership fields (a property name starting with `Owning`, `Owner` or `Claiming`) and the lodestone registry (`GameplayObjectRegistry` objects, lodestone components and paths) always warn: changing ownership broke locked chests and protection totems in another tool, and hand-editing the registry can unlock fast travel past quest gates.
+
+**Copy path** gives `<level>|<object name or spawned GUID>|<property path>`, for example `L_World|BP_Lever_C_UAID_1|SwitchState/SwitchPosition`. Global objects use the level name `@GLOB`.
+
+### Embedded JSON
+
+Some world objects keep their state as a JSON document inside a String property, written in the same Unreal JSON style as the character save (see [File formatting](#file-formatting)):
+
+| Kind | Object class | Property | Contents |
+|---|---|---|---|
+| Weather | `BP_WeatherActor_C` (L_World) | `WeathersJSONData` | `Definitions[]`: `WeatherName` (a region, e.g. `base`) and `WeatherData` (`ALT_PROFILE`, `TYPE` such as `EWeatherType::Sunny`, `DAY_COUNT`, `REMAINING_TIME`). |
+| World events | `BP_WorldEventManager_C` (L_World) | `DefinitionsJSONData` | `Definitions[]`: `EventName` (raids, ambushes, dragon flyovers) and `EventData.Triggers[]` (`TriggerName`, `TriggerData.CurrentValue`, `TriggerData.TriggerTime` as a `+days.hh:mm:ss.fff` timespan). |
+| Stations | `BP_Station_*` (player-built) | `ProcessingStation/CustomSaveData`, `ComposterComponent/CustomSaveData`, `*/JsonInventory` | Station inventories (`Resources`, `Fuel`, `Output`, keyed by slot like the character inventory), `FuelTimeRemaining`, `RecipeTimeRemaining` (-1 when idle). |
+
+What the game does with edited values (for example whether an event trigger time in the past fires at once) is unknown. The editor's JSON view edits **weather and world-event** documents only; **station documents are view-only**, because a station keeps the same inventory in up to three places (`ResourcesInventory` / `FuelInventory`, `ProcessingStation/Resources` / `Fuel` and the copy inside `CustomSaveData`) and counts typed by hand would bypass stack-size caps. An edit is accepted only if it parses (no NaN or Infinity) and keeps the same keys in the same order, the same list lengths and the same JSON type for every string, boolean, null, object and list. Number values may change between whole and fractional (`-1` to `30.5` is fine) but must be finite and at most 1e15 in size. Strings in the game's `Enum::Value` form (`EWeatherType::Sunny`) must keep that form and enum prefix, and `TriggerTime` must stay a `+d.hh:mm:ss.fff` timespan. Unchanged numbers keep their exact original text, changed ones are written in `%.17g` form, and an unedited document is reproduced byte for byte. All station, weather and event documents in the reference worlds re-serialise byte for byte. Chest inventories (`*/JsonInventory` on chests) use the same format but are not part of this view.

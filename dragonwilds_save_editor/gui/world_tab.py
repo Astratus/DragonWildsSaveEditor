@@ -16,6 +16,8 @@ from tkinter import messagebox, simpledialog, ttk
 
 from .context import list_worlds, spud_cache_question  # noqa: F401
 from .world_settings_panel import WorldSettingsPanel
+from .context import list_worlds  # noqa: F401
+from .world_advanced import AdvancedBrowser, EmbeddedJsonView
 from .. import lodestones as dw_lodestones
 from .. import ownership as dw_owner
 from .. import save as dw_save
@@ -263,6 +265,11 @@ class WorldTab(ttk.Frame):
         # World settings (name, password, crossplay, clock, difficulty): its own module.
         self.settings_panel = WorldSettingsPanel(nb, self.ctx)
         nb.add(self.settings_panel, text="Settings (experimental)")
+        # Advanced views (read-only unless Options > Enable experimental world edits is on)
+        self.advanced = AdvancedBrowser(nb, self.ctx)
+        nb.add(self.advanced, text="Advanced browser")
+        self.json_view = EmbeddedJsonView(nb, self.ctx)
+        nb.add(self.json_view, text="Stations / weather / events")
 
         self._update_buttons()
 

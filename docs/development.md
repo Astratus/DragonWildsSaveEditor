@@ -159,11 +159,15 @@ python -m dragonwilds_save_editor.spud "MyWorld.sav" containers [filter] [--item
 python -m dragonwilds_save_editor.lodestones "MyWorld.sav"          # table; add --json for JSON
 ```
 
-World edits (removing a defeated boss, changing a progress tag, activating a fixed lodestone, world settings, container edits through `containers.py`) are made through the GUI, in memory on a `spud.WorldFile`, and written by `WorldFile.save()`: it refuses while the game runs and if the file changed on disk, snapshots all character and world saves, backs up the `.sav`, writes a temporary file, re-parses it and then replaces the original.
+World edits (removing a defeated boss, changing a progress tag, activating a fixed lodestone, world settings, container edits through `containers.py`, and raw property and embedded-JSON edits in the advanced views) are made through the GUI, in memory on a `spud.WorldFile`, and written by `WorldFile.save()`: it refuses while the game runs and if the file changed on disk, snapshots all character and world saves, backs up the `.sav`, writes a temporary file, re-parses it and then replaces the original.
 
-`WorldFile.save(clear_spud_cache=True)` then also clears `Saved\SpudCache` (the GUI asks first, default No, and only for a live world in the game's `SaveGames` folder; `AppContext.write_world()` also ignores the request for a copy elsewhere) through `spud.move_spud_cache()`: it *moves* the entries directly inside that folder into `<snapshot>\SpudCache` (or `<backups>\spudcache_<stamp>\SpudCache` without a snapshot), never deletes anything, skips links and junctions and anything that resolves outside the folder, keeps the folder itself, moves nothing while the game is running (no override), and reports locked files instead of failing. A problem there never undoes the world write; it is reported in the result's `spud_cache` entry. There is no world-writing command line, so the CLI has no SpudCache option.
+Everything beyond the older boss, progress-tag and lodestone edits is gated by the one app-wide flag `AppContext.experimental_enabled` (a `tk.BooleanVar`, or a plain `_PlainFlag` stand-in without a Tk root; **Options > Enable experimental world edits**, off at every start, toggled through `App.on_toggle_experimental()`, which warns with `app.EXPERIMENTAL_WARNING`): the world settings panel, the Ownership local copy, the Containers edits and the advanced views. Viewing never needs it.
 
-`WorldFile.save()` also refuses, unless `allow_unsupported=True`, a world whose level headers carry a newer engine version than `spud.KNOWN_ENGINE_VERSION` (UE4/UE5 file versions 522/1017, as in the real saves the reader was written against; `WorldFile.unsupported_reason()`, shown by `spud ... info`). Older versions are not flagged.
+The World tab's **Advanced browser** and **Stations / weather / events** view (`world_browser.py`, `world_json.py`, `gui/world_advanced.py`) are read-only unless that flag is on. Their editable types, type checks, JSON rules and quest-sensitive classes are listed in [save-format.md](save-format.md#world-saves-property-types-and-embedded-json).
+
+`WorldFile.save(clear_spud_cache=True)` also clears `Saved\SpudCache` (the GUI asks first, default No, and only for a live world in the game's `SaveGames` folder; `AppContext.write_world()` also ignores the request for a copy elsewhere) through `spud.move_spud_cache()`: it *moves* the entries directly inside that folder into `<snapshot>\SpudCache` (or `<backups>\spudcache_<stamp>\SpudCache` without a snapshot), never deletes anything, skips links and junctions and anything that resolves outside the folder, keeps the folder itself, moves nothing while the game is running (no override), and reports locked files instead of failing. A problem there never undoes the world write; it is reported in the result's `spud_cache` entry. There is no world-writing command line, so the CLI has no SpudCache option.
+
+`WorldFile.save()` also refuses, unless `allow_unsupported=True`, a world whose level headers carry a newer engine version than `spud.KNOWN_ENGINE_VERSION` (UE4/UE5 file versions 522/1017, as in the real saves the reader was written against; `WorldFile.unsupported_reason()`, shown by `spud ... info`). Older versions are not flagged. `WorldFile.save_as()` (the local copy, through `ownership.make_local_copy()`) applies the same check; the GUI refuses the copy while the world is open read-only.
 
 ### Version guard
 
@@ -187,6 +191,8 @@ dragonwilds_save_editor/     the application package
   world_settings.py          world name, password, crossplay, clock, difficulty (experimental; both copies)
   ownership.py               world/object ownership (read-only), difficulty-field checks, local copy (experimental)
   containers.py              chest/container inventories in a world save: list, view, edit (experimental)
+  world_browser.py           Advanced browser logic: property types, type-checked edits, quest-sensitive classes
+  world_json.py              station, weather and world-event JSON embedded in world properties: find, validate, edit
   map.py                     fog of war, Sanguine Urns and kebbit burrows in the character save
   questline.py               the linear, revert-only main-quest checkpoint engine
   sidequests.py              revert-only side-quest checkpoints (reuses questline.py's helpers)
@@ -218,7 +224,7 @@ pyproject.toml               package metadata and the `dragonwilds-save-editor` 
 - **Unknown fields are never changed:** `Backup`, `HistoricCorruption`, `SaveCount`, `meta_data.char_guid`. The one exception is a *new* file: a duplicate (or an import as a copy) gets its own fresh `char_guid`; the original is untouched.
 - **Every write is backed up and verified.** Write to a temporary file, read it back, check it, then swap it into place. Refuse to write while the game is running.
 - **Stack limits.** Counts are capped at the item's `max_stack` unless the user explicitly overrides it.
-- **No forward quest edits, no arbitrary quest steps, no world switches or events.** See [SCOPE.md](SCOPE.md#what-it-deliberately-does-not-do).
+- **No forward quest edits, no arbitrary quest steps, no dedicated switch, lever, seal, door or world-event editing.** Raw values only in the experimental advanced views (Advanced browser, Stations / weather / events), with a specific warning and a second confirmation; some raw edits are forward jumps in disguise (see [research/imaru_world.md](research/imaru_world.md)). See [SCOPE.md](SCOPE.md#what-it-deliberately-does-not-do).
 
 ## Quest checkpoints
 
