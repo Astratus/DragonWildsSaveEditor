@@ -27,7 +27,7 @@ The editor's code imports no networking module, and a unit test checks that. The
 
 | Tab | What it does |
 |---|---|
-| **Character** | A read-only summary of your character. |
+| **Character** | A read-only summary of your character and run: playtime, skills, main-quest position, map progress, unlock counts and, for the focused world, defeated bosses and lodestones. **Copy summary as text** copies it. |
 | **Skills** | Set the XP or level (1-99) of all 12 skills. |
 | **Inventory** | View your hotbar, bag, rune, ammo and quest pouches, personal storage and equipped gear. Change stack sizes, repair gear and remove items. |
 | **Add Items** | Search a catalog of 1,600+ items and add them. Items go into the right inventory section, and counts stay within the normal stack size. The catalog is included, generated from the game's own files (see [The item catalog](#the-item-catalog)). |
