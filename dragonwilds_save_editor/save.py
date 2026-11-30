@@ -9,7 +9,9 @@ paths.resource_path).
 
 CLOSE THE GAME FIRST. Every write makes a timestamped backup
 (<save>.<YYYYmmdd-HHMMSS>.pyedit.bak) and refuses to run while the game is open
-(override with --force).
+(override with --force). It also refuses to write a save whose Version it doesn't support
+(86), or while the installed game is newer than the 1.0.2.x build it was made for (see the
+compat module; override with --force-unsupported).
 
 Usage examples (quote the path - '#' matters in some shells). ``dwsave`` is the
 installed console script; from a source checkout use
@@ -57,6 +59,7 @@ import tempfile
 from datetime import datetime, timezone
 
 from . import catalog
+from . import compat
 from . import paths
 
 DATA_DIR = paths.resource_path("data")
@@ -379,10 +382,21 @@ class SaveFile:
             raise RuntimeError("Backup %s looks incomplete; not writing the save." % backup)
         return backup
 
-    def save(self, force=False, dry_run=False):
+    @property
+    def version(self):
+        return self.root.get("Version") if isinstance(self.root, dict) else None
+
+    def save(self, force=False, dry_run=False, allow_unsupported=False):
+        """Back up, then write the save. Refuses while the game runs (unless force) and, unless
+        allow_unsupported, a save whose Version the editor doesn't support
+        (compat.UnsupportedVersionError)."""
         if dry_run:
             print("[dry-run] not writing %s" % self.path)
             return None
+        problem = None if allow_unsupported else compat.save_version_problem(self.root)
+        if problem:
+            raise compat.UnsupportedVersionError(
+                problem + " Not saved (dwsave: --force-unsupported writes anyway).")
         if not force and game_is_running():
             raise RuntimeError("Dragonwilds appears to be running. Close it first (or pass --force).")
         backup = self.make_backup()
@@ -611,6 +625,13 @@ def cmd_info(s, a):
         print("Playtime  : %s (in-game sim), %s (wall clock)" % (
             _fmt_seconds(ch["Playtime_sim"]), _fmt_seconds(ch.get("Playtime_wall", 0))))
     print("Worlds    : %d" % len(meta.get("worlds_playtime", {})))
+    problem = compat.save_version_problem(r)
+    if problem:
+        print("WARNING   : %s" % problem)
+
+
+def _write(s, a):
+    return s.save(a.force, a.dry_run, allow_unsupported=a.force_unsupported)
 
 
 def cmd_inv(s, a):
@@ -671,13 +692,13 @@ def cmd_add(s, a):
         _print_ambiguous(e)
         return 2
     print("Added %s to %s slot %d" % (item["name"], a.section, slot))
-    s.save(a.force, a.dry_run)
+    _write(s, a)
 
 
 def cmd_set_count(s, a):
     it = s.set_count(a.section, a.slot, a.n, allow_overstack=a.allow_overstack)
     print("%s %s slot %d -> x%d" % (s.describe(it), a.section, a.slot, a.n))
-    s.save(a.force, a.dry_run)
+    _write(s, a)
 
 
 def cmd_repair(s, a):
@@ -687,13 +708,13 @@ def cmd_repair(s, a):
     if not fixed:
         print("Nothing to repair.")
         return
-    s.save(a.force, a.dry_run)
+    _write(s, a)
 
 
 def cmd_remove(s, a):
     it = s.remove(a.section, a.slot)
     print("Removed %s from %s slot %d" % (s.describe(it), a.section, a.slot))
-    s.save(a.force, a.dry_run)
+    _write(s, a)
 
 
 def cmd_skills(s, a):
@@ -704,7 +725,7 @@ def cmd_skills(s, a):
 def cmd_set_skill(s, a):
     name, xp, lvl = s.set_skill(a.name, level=a.level, xp=a.xp)
     print("%s -> %s xp (level %d)" % (name, format(xp, ","), lvl))
-    s.save(a.force, a.dry_run)
+    _write(s, a)
 
 
 def cmd_selftest(s, a):
@@ -728,6 +749,9 @@ def build_parser():
     p.add_argument("save", help="path to the character .json save")
     p.add_argument("--dry-run", action="store_true", help="show what would change, write nothing")
     p.add_argument("--force", action="store_true", help="write even if the game seems to be running")
+    p.add_argument("--force-unsupported", action="store_true",
+                   help="write even if the save Version is not supported or the installed game is "
+                        "newer than the editor was made for (risky; keep a backup)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("info", help="character summary").set_defaults(fn=cmd_info)
@@ -780,6 +804,8 @@ def build_parser():
 
 # Commands that cannot work without the item catalog (the others show raw item IDs).
 CATALOG_COMMANDS = ("search", "add", "set-count", "repair")
+# Commands that write the save (refused on an unsupported version unless --force-unsupported).
+WRITE_COMMANDS = ("add", "set-count", "repair", "remove", "set-skill")
 
 CATALOG_HINT = ("No item catalog could be loaded: the one bundled with the editor is missing or\n"
                 "damaged. Reinstall the editor, or build a catalog with\n"
@@ -806,6 +832,14 @@ def main(argv=None):
                   file=sys.stderr)
             game = GameData(require_catalog=False)
         s = SaveFile(a.save, game)
+        if a.cmd in WRITE_COMMANDS and not a.force_unsupported:
+            problems = compat.character_problems(s.root)
+            if problems and not a.dry_run:
+                print("Error: not writing %s.\n%s\nPass --force-unsupported to write anyway (keep your "
+                      "own backup)." % (a.save, "\n".join(problems)), file=sys.stderr)
+                return 2
+            for problem in problems:
+                print("Warning: %s" % problem, file=sys.stderr)
         rc = a.fn(s, a)
     except (KeyError, ValueError, RuntimeError, LookupError, OSError) as e:
         print("Error: %s" % (e.args[0] if e.args else e), file=sys.stderr)

@@ -107,6 +107,11 @@ with the patched game installed (the game folder is only read):
 5. Run the tests, also with `DW_TEST_GAME_DIR="<install>"`. Update the counts in
    `docs/research/catalog_build.md` and the CHANGELOG, and commit the three files in
    `data/catalog/` (and `data/gamedata/schemas.json`, if it changed) together.
+6. The version guard (`compat.py`) opens files read-only while the installed game is newer than
+   the bundled data. A regenerated catalog moves that target. Only once saves from the new build
+   are checked, add a new character save `Version` to `compat.SUPPORTED_SAVE_VERSIONS` and, if the
+   world level headers changed, update `spud.KNOWN_ENGINE_VERSION`
+   ([development.md](development.md#version-guard)).
 
 Without a game patch, `python packaging\build_catalog.py --check --game-dir "<install>"` must
 report "Up to date"; CI runs `--verify` (no game install needed) on every push.

@@ -218,7 +218,7 @@ class WorldTab(ttk.Frame):
 
         def st(btn, on):
             btn.state(["!disabled"] if on else ["disabled"])
-        st(self.btn_save, w is not None and w.dirty)
+        st(self.btn_save, w is not None and w.dirty and not getattr(self.ctx, "world_read_only", False))
         st(self.btn_discard, w is not None and w.dirty)
         st(self.btn_rm_boss, has_wpm and bool(self._safe(w.defeated_bosses)))
         st(self.btn_set_tag, has_wpm and bool(self._safe(w.tagged_values)))
@@ -272,6 +272,8 @@ class WorldTab(ttk.Frame):
             state += " | no WorldProgressManager"
         if w.dirty:
             state += " | UNSAVED WORLD EDITS: " + "; ".join(self.ctx.world_changes())
+        if getattr(self.ctx, "world_read_only", False):
+            state += " | READ-ONLY (version warning, see the red banner)"
         self.state_var.set(state)
         self._update_buttons()
 
@@ -536,6 +538,11 @@ class WorldTab(ttk.Frame):
         (None: ask when confirm and the cache has files, default Yes; without confirm, keep it)."""
         w = self.world
         if w is None or not w.dirty:
+            return None
+        if getattr(self.ctx, "world_read_only", False):
+            messagebox.showwarning(TITLE, "This world is open read-only, so nothing was written.\n\n%s\n\n"
+                                   "To save anyway, use \"I understand, allow editing anyway\" in the red "
+                                   "banner." % "\n\n".join(self.ctx.world_problems), parent=self)
             return None
         if confirm and not messagebox.askyesno(
                 TITLE, "Write these EXPERIMENTAL edits to\n%s?\n\n- %s\n\nFirst, ALL character and "

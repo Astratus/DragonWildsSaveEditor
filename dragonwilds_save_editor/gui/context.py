@@ -17,12 +17,21 @@ World row picks it. Tabs edit ``ctx.world`` in memory through dw_spud's edit met
 redraw with ``ctx.on_world_change(fn)``; it runs after every load/reload/save/restore/edit/
 close, and ``ctx.world_event`` says which. Only the app's World Save (``ctx.write_world()``)
 and the Backups tab (``ctx.restore_world_backup()``) write the .sav; both back it up first.
+
+Version guard (read-only mode)
+------------------------------
+On load, ``ctx.save_problems`` / ``ctx.world_problems`` get compat's reasons why the file or the
+installed game is not what the editor was made for. While there are reasons,
+``ctx.save_read_only`` / ``ctx.world_read_only`` are True and ``write()`` / ``write_world()``
+refuse, until the user chooses "allow editing anyway" (``ctx.allow_unsupported_editing()``,
+this session only). Restoring a backup stays possible.
 """
 
 import os
 import shutil
 import tempfile
 
+from .. import compat
 from .. import save as dw_save
 from .. import spud as dw_spud
 
@@ -117,6 +126,11 @@ class AppContext:
         self.world = None                # dw_spud.WorldFile or None
         self.world_folder = dw_spud.WORLD_SAVE_DIR   # read at startup (tests patch it)
         self.spud_cache_dir = dw_spud.SPUD_CACHE_DIR  # likewise; the game's Saved\SpudCache
+        # Version guard (compat): reasons the open character / focused world is read-only, and
+        # the per-session "allow editing anyway" override (never stored).
+        self.save_problems = []
+        self.world_problems = []
+        self.allow_unsupported = False
         self.world_event = None          # last world event: load/reload/save/restore/edit/close
         self._world_notes = []           # mark_world_dirty messages for the focused world
         self._world_listeners = []
@@ -151,8 +165,27 @@ class AppContext:
     def path(self):
         return self.save.path if self.save else None
 
+    # ---- version guard --------------------------------------------------------
+    @property
+    def save_read_only(self):
+        """True if the open character must not be saved (unsupported version; no override)."""
+        return self.save is not None and bool(self.save_problems) and not self.allow_unsupported
+
+    @property
+    def world_read_only(self):
+        return self.world is not None and bool(self.world_problems) and not self.allow_unsupported
+
+    def allow_unsupported_editing(self):
+        """The user's explicit "I understand, allow editing anyway", for this session only."""
+        self.allow_unsupported = True
+        self.status("Editing allowed for this session despite the version warning.")
+        self.refresh_all()
+        self.refresh_world("readonly")
+
     def load(self, path):
-        self.save = dw_save.SaveFile(path, self.game)
+        save = dw_save.SaveFile(path, self.game)
+        self.save_problems = compat.character_problems(save.root)
+        self.save = save
         self.dirty = False
         self.needs_full_snapshot = False
         self.status("Opened %s" % os.path.basename(path))
@@ -166,13 +199,15 @@ class AppContext:
         """Write the in-memory save to disk. Always backs up first. Returns the backup path."""
         if not self.save:
             raise RuntimeError("No save is open.")
+        if self.save_read_only:
+            raise RuntimeError("This character is open read-only:\n\n%s" % "\n\n".join(self.save_problems))
         snapshot = None
         if self.needs_full_snapshot:
             if not force and dw_save.game_is_running():
                 raise RuntimeError("Dragonwilds appears to be running. Close it first.")
             # Raises (and nothing is written) if the snapshot cannot be made and verified.
             snapshot = dw_save.snapshot_game_saves("pre-quest")
-        backup = self.save.save(force=force)
+        backup = self.save.save(force=force, allow_unsupported=self.allow_unsupported)
         # Re-read so the in-memory copy matches the disk exactly.
         self.load(self.save.path)
         msg = "Saved. Backup: %s" % os.path.basename(backup)
@@ -249,6 +284,7 @@ class AppContext:
         """Parse path and focus it. Raises on an unreadable file; the old world stays focused.
         Discards unsaved edits of the previous world: callers confirm first."""
         w = dw_spud.WorldFile(path)
+        self.world_problems = compat.world_problems(w)
         self.world = w
         self._world_notes = []
         self.status("World: %s" % os.path.basename(path))
@@ -266,6 +302,7 @@ class AppContext:
 
     def close_world(self):
         self.world = None
+        self.world_problems = []
         self._world_notes = []
         self.refresh_world("close")
 
@@ -279,11 +316,14 @@ class AppContext:
             raise RuntimeError("No world save is open.")
         if not self.world.dirty:
             raise RuntimeError("The focused world has no unsaved changes.")
+        if self.world_read_only:
+            raise RuntimeError("This world is open read-only:\n\n%s" % "\n\n".join(self.world_problems))
         if self.world.changed_on_disk():
             # dw_spud's force also skips this check; "force" here only means "game running".
             raise RuntimeError("The world file changed on disk since it was opened; reopen it.")
         result = self.world.save(force=force, clear_spud_cache=clear_spud_cache,
-                                 spud_cache_dir=spud_cache_dir or self.spud_cache_dir)
+                                 spud_cache_dir=spud_cache_dir or self.spud_cache_dir,
+                                 allow_unsupported=self.allow_unsupported)
         self.load_world(self.world.path, event="save")
         msg = "World saved. Backup: %s" % os.path.basename(result["backup"])
         if result.get("snapshot"):

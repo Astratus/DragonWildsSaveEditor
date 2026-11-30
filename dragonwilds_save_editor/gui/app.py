@@ -23,6 +23,7 @@ from .context import (AppContext, find_default_world, spud_cache_question, spud_
 APP_TITLE = "Dragonwilds Save Editor"
 SAVE_DIR = os.path.join(paths.game_saved_dir(), "SaveCharacters")
 SMOKE_TEST = os.environ.get("DW_SMOKE_TEST") == "1"
+RO_BG, RO_FG = "#fde7e9", "#8a1c1c"    # read-only (version warning) banner
 
 # (tab label, module relative to this package, class name)
 TAB_SPECS = [
@@ -114,6 +115,7 @@ class App:
         fm = tk.Menu(menubar, tearoff=0)
         fm.add_command(label="Open...", accelerator="Ctrl+O", command=self.on_open)
         fm.add_command(label="Save", accelerator="Ctrl+S", command=self.on_save)
+        self._save_menu = (fm, fm.index("end"))
         fm.add_command(label="Revert / Reload", command=self.on_revert)
         fm.add_separator()
         fm.add_command(label="Open containing folder", command=self.on_open_folder)
@@ -123,6 +125,7 @@ class App:
         wm = tk.Menu(menubar, tearoff=0)
         wm.add_command(label="Open world save...", command=self.on_open_world)
         wm.add_command(label="Save world", command=self.on_save_world)
+        self._world_save_menu = (wm, wm.index("end"))
         wm.add_command(label="Revert / Reload world", command=self.on_revert_world)
         wm.add_separator()
         wm.add_command(label="Open world folder", command=self.on_open_world_folder)
@@ -140,7 +143,8 @@ class App:
         bar.pack(side="top", fill="x")
         ttk.Label(bar, text="Character", width=10, font=("Segoe UI", 9, "bold")).pack(side="left")
         ttk.Button(bar, text="Open...", command=self.on_open).pack(side="left")
-        ttk.Button(bar, text="Save", command=self.on_save).pack(side="left", padx=(4, 0))
+        self.btn_save = ttk.Button(bar, text="Save", command=self.on_save)
+        self.btn_save.pack(side="left", padx=(4, 0))
         ttk.Button(bar, text="Revert", command=self.on_revert).pack(side="left", padx=(4, 0))
         ttk.Button(bar, text="Open folder", command=self.on_open_folder).pack(side="left", padx=(4, 0))
         ttk.Label(bar, textvariable=self.file_var).pack(side="left", padx=(12, 0))
@@ -170,6 +174,16 @@ class App:
         banner = ttk.Label(self.root, padding=(8, 4), background="#fff4ce", foreground="#5c4400",
                            text="Close the game before saving. Every save makes a backup.")
         banner.pack(side="top", fill="x", padx=6, pady=(2, 4))
+
+        # Version guard: shown (packed) only while the open files have version warnings.
+        self.ro_frame = tk.Frame(self.root, background=RO_BG)
+        self.ro_var = tk.StringVar(value="")
+        self.ro_label = tk.Label(self.ro_frame, textvariable=self.ro_var, background=RO_BG, foreground=RO_FG,
+                                 justify="left", anchor="w", wraplength=780, font=("Segoe UI", 9, "bold"))
+        self.ro_label.pack(side="left", fill="x", expand=True, padx=8, pady=4)
+        self.btn_allow = ttk.Button(self.ro_frame, text="I understand, allow editing anyway...",
+                                    command=self.on_allow_unsupported)
+        self.btn_allow.pack(side="right", padx=8, pady=4)
 
     def _build_notebook(self):
         self.notebook = ttk.Notebook(self.root)
@@ -220,6 +234,57 @@ class App:
             self.file_var.set("No save open")
         self.dirty_var.set("Unsaved changes" if self.ctx.dirty else "")
         self.update_world_row()
+        self.update_read_only()
+
+    def version_problems(self):
+        """Distinct version-guard reasons of the open character and the focused world."""
+        out = []
+        for p in list(self.ctx.save_problems) + list(self.ctx.world_problems):
+            if p not in out:
+                out.append(p)
+        return out
+
+    def update_read_only(self):
+        """Show or hide the version banner and enable or disable the Save actions."""
+        problems = self.version_problems()
+        if not problems:
+            self.ro_var.set("")
+            self.ro_frame.pack_forget()
+        else:
+            if self.ctx.allow_unsupported:
+                self.ro_var.set("VERSION WARNING (editing allowed anyway for this session): " + " ".join(problems))
+                self.btn_allow.pack_forget()
+            else:
+                self.ro_var.set("READ-ONLY: saving is turned off. " + " ".join(problems) +
+                                " You can still look around; edits stay in memory and are not written.")
+                self.btn_allow.pack(side="right", padx=8, pady=4)
+            if not self.ro_frame.winfo_manager():
+                self.ro_frame.pack(side="top", fill="x", padx=6, pady=(0, 4), before=self.notebook)
+        for btn, menu, ro in ((self.btn_save, self._save_menu, self.ctx.save_read_only),
+                              (self.btn_world_save, self._world_save_menu, self.ctx.world_read_only)):
+            btn.state(["disabled"] if ro else ["!disabled"])
+            menu[0].entryconfigure(menu[1], state="disabled" if ro else "normal")
+
+    def on_allow_unsupported(self):
+        """The banner's "I understand, allow editing anyway": per session, asks first (default No)."""
+        problems = self.version_problems()
+        if not problems or self.ctx.allow_unsupported:
+            return False
+        if not messagebox.askyesno(
+                APP_TITLE, "Allow saving anyway, for this session only?\n\n- %s\n\nThe editor may not "
+                "understand these files correctly, and saving could damage them. A backup is still made "
+                "before every write; keep your own backup of the Saved folder too." % "\n- ".join(problems),
+                icon="warning", default="no", parent=self.root):
+            return False
+        self.ctx.allow_unsupported_editing()
+        self.update_title()
+        return True
+
+    def _refuse_read_only(self, what, problems):
+        messagebox.showwarning(
+            APP_TITLE, "The %s is open read-only, so nothing was written.\n\n%s\n\nTo save anyway, use "
+            "\"I understand, allow editing anyway\" in the red banner." % (what, "\n\n".join(problems)),
+            parent=self.root)
 
     def update_world_row(self):
         path = self.ctx.world_path
@@ -267,6 +332,9 @@ class App:
     def on_save(self):
         if not self.ctx.save:
             messagebox.showinfo(APP_TITLE, "Open a save file first.", parent=self.root)
+            return None
+        if self.ctx.save_read_only:
+            self._refuse_read_only("character", self.ctx.save_problems)
             return None
         force = False
         if dw_save.game_is_running():
@@ -371,6 +439,9 @@ class App:
         w = self.ctx.world
         if not w.dirty:
             messagebox.showinfo(APP_TITLE, "The focused world has no unsaved changes.", parent=self.root)
+            return None
+        if self.ctx.world_read_only:
+            self._refuse_read_only("world", self.ctx.world_problems)
             return None
         if not messagebox.askyesno(
                 APP_TITLE, "Write these EXPERIMENTAL world edits to\n%s?\n\n- %s\n\nFirst, ALL character "

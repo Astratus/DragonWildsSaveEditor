@@ -79,6 +79,7 @@ python -m dragonwilds_save_editor.save "MyCharacter#1.json" selftest
 
 - `--dry-run` shows what would change and writes nothing.
 - `--force` writes even if the game seems to be running. Avoid it.
+- `--force-unsupported` writes even if the save's `Version` is not a supported one (86) or the installed game is newer than the 1.0.2.x build the data was made for. Without it, the write commands refuse with exit code 2; `--dry-run` and `info` only print a warning. `SaveFile.save()` itself refuses an unsupported `Version` (`compat.UnsupportedVersionError`) unless `allow_unsupported=True`.
 - `--allow-overstack` (on `add` and `set-count`) allows counts above the item's maximum stack.
 - `selftest` checks that loading and re-writing the file reproduces it byte for byte. Run it on a copy after any change to the writer.
 
@@ -137,6 +138,12 @@ World edits (removing a defeated boss, changing a progress tag, activating a fix
 
 `WorldFile.save(clear_spud_cache=True)` then also clears `Saved\SpudCache` (the GUI asks first, default Yes) through `spud.move_spud_cache()`: it *moves* the entries directly inside that folder into `<snapshot>\SpudCache` (or `<backups>\spudcache_<stamp>\SpudCache` without a snapshot), never deletes anything, skips links and anything that resolves outside the folder, keeps the folder itself, moves nothing while the game is running (no override), and reports locked files instead of failing. A problem there never undoes the world write; it is reported in the result's `spud_cache` entry. There is no world-writing command line, so the CLI has no SpudCache option.
 
+`WorldFile.save()` also refuses, unless `allow_unsupported=True`, a world whose level headers carry a newer engine version than `spud.KNOWN_ENGINE_VERSION` (UE4/UE5 file versions 522/1017, as in the real saves the reader was written against; `WorldFile.unsupported_reason()`, shown by `spud ... info`). Older versions are not flagged.
+
+### Version guard
+
+`compat.py` decides when the GUI opens a file read-only and `dwsave` refuses to write: a character `Version` outside `compat.SUPPORTED_SAVE_VERSIONS` (86), a world with newer level data (above), or an installed game newer than the bundled data's `game_version` (compared on the first three parts, so any 1.0.2.x counts as the target). The installed build comes from `gamedata/install.py` detection and the pak's `DefaultGame.ini` `ProjectVersion`: offline, read only, cached for the session, and any failure means "unknown", which never warns. In the GUI, `AppContext.save_problems` / `world_problems` hold the reasons, `write()` / `write_world()` refuse while they are set, and the banner's "I understand, allow editing anyway" (`allow_unsupported_editing()`) lifts this for the session; nothing is stored. When a new game build is confirmed to work, add its save `Version` to `SUPPORTED_SAVE_VERSIONS`, regenerate the bundled data (its `game_version` moves the target) and, if the world level headers changed, update `KNOWN_ENGINE_VERSION`. Tests: `tests/test_compat.py` (`_helpers` turns the session's game detection off).
+
 ## Project layout
 
 ```text
@@ -145,6 +152,7 @@ dragonwilds_save_editor/     the application package
   __main__.py                `python -m dragonwilds_save_editor` starts the GUI
   save.py                    character-save library and CLI (load, edit, byte-exact write, backups)
   catalog.py                 the item / unlock-name catalog: derivation rules, self-check, build, loading
+  compat.py                  version guard: supported save versions, target game build, installed-build check
   gamedata/                  read-only reader for the installed game (IoStore, zen packages, unversioned
                              properties, string tables), catalog derivation, install detection, the
                              schema-inference dev tool (infer.py) and the map/lodestone verifier (world.py)

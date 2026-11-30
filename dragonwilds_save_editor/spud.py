@@ -58,6 +58,12 @@ WORLD_SAVE_DIR = os.path.join(paths.game_saved_dir(), "SaveGames")
 # The game's working copy of the loaded world (e.g. L_World.lvl). A stale copy may shadow an edit.
 SPUD_CACHE_DIR = os.path.join(paths.game_saved_dir(), "SpudCache")
 
+# The (UE4, UE5) file-version pair in the level headers of the real world saves this reader was
+# written against (bytes 0a 02 00 00 f9 03 00 00, docs/research/world_save_survey.md). Level data
+# written by a NEWER engine is "unsupported": still readable, but WorldFile.save() refuses unless
+# allow_unsupported=True. Older pairs are not flagged.
+KNOWN_ENGINE_VERSION = (522, 1017)
+
 PROGRESS_MANAGER_CLASS = "/Script/Dominion.WorldProgressManager"
 CACHED_CHARACTERS_CLASS = "/Script/Dominion.CachedCharacterStates"
 GLOBAL_LEVEL = "@GLOB"
@@ -789,8 +795,11 @@ class Level:
     def __init__(self, chunk, is_global):
         self.chunk = chunk
         self.is_global = is_global
-        level_name = read_fstring(chunk.header, 0)[0] if chunk.header else ""
+        level_name, p = read_fstring(chunk.header, 0) if chunk.header else ("", 0)
         self.level_name = level_name
+        # LEVL header: FString name + 8 version bytes (u32 UE4 + u32 UE5 file version).
+        self.engine_version = (struct.unpack_from("<II", chunk.header, p)
+                               if not is_global and len(chunk.header) >= p + 8 else None)
         self.name = GLOBAL_LEVEL if is_global else level_name
         meta = chunk.child(b"META")
         if meta is None:
@@ -1313,8 +1322,21 @@ class WorldFile:
                 raise OSError("backup copy %s does not match the original" % dest)
         return dest
 
+    def engine_versions(self):
+        """Sorted distinct (UE4, UE5) file versions found in the level headers."""
+        return sorted({lv.engine_version for lv in self.levels if lv.engine_version})
+
+    def unsupported_reason(self):
+        """Why this world looks newer than the editor knows (one sentence), or None."""
+        newer = [v for v in self.engine_versions() if v > KNOWN_ENGINE_VERSION]
+        if not newer:
+            return None
+        return ("This world save has level data from a newer game engine version (%s) than the "
+                "editor was made for (%d/%d). A game update may have changed the world format."
+                % (", ".join("%d/%d" % v for v in newer), KNOWN_ENGINE_VERSION[0], KNOWN_ENGINE_VERSION[1]))
+
     def save(self, force=False, dry_run=False, snapshot=True, clear_spud_cache=False,
-             spud_cache_dir=None):
+             spud_cache_dir=None, allow_unsupported=False):
         """Write pending edits back to self.path.
 
         Refuses while the game runs (unless force) or if the file changed on disk since it
@@ -1327,6 +1349,9 @@ class WorldFile:
         (or spud_cache_dir) into <snapshot>/SpudCache with move_spud_cache() (nothing is
         deleted; skipped while the game runs, even with force). Its result goes in
         result["spud_cache"]; a problem there never undoes the world write.
+
+        Refuses (RuntimeError) a world whose level data is newer than the editor knows
+        (unsupported_reason()) unless allow_unsupported=True.
         Returns a dict describing what was done.
         """
         if not self.path:
@@ -1335,6 +1360,9 @@ class WorldFile:
                   "snapshot": None, "edits": len(self._expect), "spud_cache": None}
         if not self.dirty:
             return result
+        reason = None if allow_unsupported else self.unsupported_reason()
+        if reason:
+            raise RuntimeError(reason + " Not saved.")
         if not force and _game_is_running():
             raise RuntimeError("Dragonwilds is running; close the game before saving a world.")
         if not force and self._disk_sha is not None:
@@ -1400,6 +1428,9 @@ def _cmd_info(w, a):
     print("Levels     : %d (incl. global)" % len(w.levels))
     print("Objects    : %d" % w.object_count())
     print("Destroyed  : %d" % sum(len(lv.destroyed) for lv in w.levels))
+    print("Engine     : %s" % (", ".join("%d/%d" % v for v in w.engine_versions()) or "-"))
+    if w.unsupported_reason():
+        print("WARNING    : %s" % w.unsupported_reason())
     try:
         print("Bosses     : %s" % (", ".join(w.defeated_bosses()) or "-"))
         print("Tags       : %d   Hooks: %d" % (len(w.tagged_values()), len(w.world_hooks())))

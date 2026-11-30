@@ -89,6 +89,12 @@ Current line: 24 checkpoints, 17 very high, 4 high and 3 medium (disabled). The 
 6. **Unknown fields are never touched** (`Backup`, `HistoricCorruption`, `SaveCount`, the character GUID).
 7. **Edits stay in memory until you press Save.** The app warns you about unsaved character and world edits when you close it or switch worlds.
 8. **SpudCache is moved, never deleted.** If `Saved\SpudCache` has files when you save a world edit, the editor asks whether to clear it (default Yes). Clearing *moves* the contents into that save's snapshot folder (`pre-world-edit_<stamp>\SpudCache`), so you can copy them back. Only items directly inside `SpudCache` are moved (links are skipped, and the folder itself stays). Nothing is moved while the game is running. Files the game still has locked stay in place, and the editor says which.
+9. **Read-only after a game update.** The editor opens a file **read-only** (a red banner explains why, and Save is turned off) when:
+   - a character save's `Version` is not 86 (for example the older Version 83);
+   - a world save has level data from a newer game engine version than the editor has seen;
+   - the installed game is newer than the 1.0.2.x build the editor's data was made for. The editor looks for the game the same way as **Help > Update item catalog** (offline, read only) and reads its version number. If it doesn't find the game, it doesn't warn.
+
+   A game update may change the save format, and saving with old assumptions could damage the file. You can still look around. To save anyway, click **I understand, allow editing anyway** in the banner; that lasts until you close the editor. On the command line, `dwsave` refuses to write in these cases unless you pass `--force-unsupported`.
 
 ## Known unknowns
 
@@ -102,6 +108,7 @@ These things are not known. Contributions with evidence are welcome.
 - What the game does with stacks above the normal maximum. The editor caps counts, so this doesn't come up in normal use.
 - A few unlock IDs (killed-once creatures) and fill-type IDs (watering can, compost bucket) don't appear in any extracted game data and show as unknown.
 - Some first-entry and one-time effects that may be account-wide rather than per character.
+- Which save versions besides 86 the editor could handle safely. Others open read-only (see the [safety model](#safety-model)). A patch can also change the format without changing `Version`; the installed-game check is there for that, but it only works when the editor finds the game.
 
 **Quests**
 - Whether a few quest flags are first-pickup-only, or are set by level trigger volumes that aren't in the extracted data. These are the "inferred" parts of the **high** checkpoints.
