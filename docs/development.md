@@ -74,6 +74,7 @@ python -m dragonwilds_save_editor.save "MyCharacter#1.json" remove Inventory 73
 python -m dragonwilds_save_editor.save "MyCharacter#1.json" skills
 python -m dragonwilds_save_editor.save "MyCharacter#1.json" set-skill Mining --level 60
 python -m dragonwilds_save_editor.save "MyCharacter#1.json" --dry-run set-skill Magic --xp 200000
+python -m dragonwilds_save_editor.save "MyCharacter#1.json" summary --world "MyWorld.sav" --json
 python -m dragonwilds_save_editor.save "MyCharacter#1.json" selftest
 ```
 
@@ -81,6 +82,7 @@ python -m dragonwilds_save_editor.save "MyCharacter#1.json" selftest
 - `--force` writes even if the game seems to be running. Avoid it.
 - `--allow-overstack` (on `add` and `set-count`) allows counts above the item's maximum stack.
 - `selftest` checks that loading and re-writing the file reproduces it byte for byte. Run it on a copy after any change to the writer.
+- `summary` prints a read-only run summary (the same as the Character tab's): playtime, skills, main-quest position, map, unlock, journal and inventory counts, and with `--world` the world's defeated bosses and lodestones. `--json` prints it as JSON. Anything the save does not record is left out, never guessed. It writes nothing.
 
 `search`, `add`, `set-count` and `repair` need the item catalog, which is bundled; if it can't be loaded (damaged install), the other commands still work and show unknown items as `?unknown?`.
 
@@ -150,6 +152,7 @@ dragonwilds_save_editor/     the application package
   lodestones.py              world lodestones: list; activate/remove the four fixed ones (experimental)
   map.py                     fog of war, Sanguine Urns and kebbit burrows in the character save
   questline.py               the linear, revert-only main-quest checkpoint engine
+  summary.py                 read-only run summary of a character (and the focused world)
   paths.py                   bundled-resource, user-data and game-save paths
   gui/                       tkinter GUI, one module per tab (incl. map_tab.py), shared state
                              (context.py: the open character and the focused world) and

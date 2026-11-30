@@ -2,11 +2,15 @@
 
 CharacterTab is read-only: the save does not record the maximum for Sustenance,
 Hydration or Endurance, so there are no "Refill" buttons (we won't guess a value).
+Its run summary (summary.py) covers the open character and the focused world, and can be
+copied to the clipboard as text.
 SkillsTab edits skill XP in memory via SaveFile.set_skill and calls ctx.mark_dirty.
 """
 
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
+
+from .. import summary as dw_summary
 
 XP_WARN = 1_000_000
 
@@ -49,26 +53,81 @@ class CharacterTab(ttk.Frame):
             self, text="WARNING: this is a HARDCORE character. A broken save cannot be recovered "
                        "by the game; keep backups.", fg="white", bg="#b00020", padx=6, pady=4)
 
-        info = self.info_frame = ttk.LabelFrame(self, text="Character", padding=8)
-        info.pack(fill="x")
+        # Top: character facts and vitals side by side. Below: the run summary.
+        top = self.body = ttk.Frame(self)
+        top.pack(fill="x")
+        info = self.info_frame = ttk.LabelFrame(top, text="Character", padding=8)
+        info.pack(side="left", fill="both", expand=True)
         for r, name in enumerate(self.INFO_FIELDS):
-            ttk.Label(info, text=name + ":").grid(row=r, column=0, sticky="w", padx=(0, 10))
+            ttk.Label(info, text=name + ":").grid(row=r, column=0, sticky="nw", padx=(0, 10))
             v = self.vars[name] = tk.StringVar(value="-")
-            ttk.Label(info, textvariable=v).grid(row=r, column=1, sticky="w")
+            ttk.Label(info, textvariable=v, wraplength=480).grid(row=r, column=1, sticky="w")
 
-        vit = ttk.LabelFrame(self, text="Vitals (read-only)", padding=8)
-        vit.pack(fill="x", pady=(10, 0))
+        vit = ttk.LabelFrame(top, text="Vitals (read-only)", padding=8)
+        vit.pack(side="left", fill="both", padx=(10, 0))
         for r, (label, _, _) in enumerate(self.VITALS):
             ttk.Label(vit, text=label + ":").grid(row=r, column=0, sticky="w", padx=(0, 10))
             v = self.vars[label] = tk.StringVar(value="-")
             ttk.Label(vit, textvariable=v).grid(row=r, column=1, sticky="w")
-        ttk.Label(vit, foreground="gray", wraplength=520, justify="left",
+        ttk.Label(vit, foreground="gray", wraplength=280, justify="left",
                   text="No Refill buttons: the save doesn't store the maximum for Sustenance, "
                        "Hydration or Endurance, so the editor won't guess one.").grid(
             row=len(self.VITALS), column=0, columnspan=2, sticky="w", pady=(6, 0))
 
+        run = ttk.LabelFrame(self, text="Run summary (read-only)", padding=8)
+        run.pack(fill="both", expand=True, pady=(10, 0))
+        bar = ttk.Frame(run)
+        bar.pack(fill="x", pady=(0, 6))
+        self.btn_copy = ttk.Button(bar, text="Copy summary as text", command=self.copy_summary)
+        self.btn_copy.pack(side="left")
+        ttk.Label(bar, foreground="gray",
+                  text="Includes the world picked in the toolbar's World row, if any. "
+                       "Only what the saves record is shown.").pack(side="left", padx=10)
+        self.summary_text = tk.Text(run, height=10, wrap="word", state="disabled",
+                                    font="TkDefaultFont", relief="flat")
+        self.summary_text.pack(fill="both", expand=True)
+        self.summary = ""
+        self._world_summary = None   # (WorldFile, world_part()) of the focused world
+
         ctx.on_change(self.refresh)
+        ctx.on_world_change(self._world_changed)
         self.refresh()
+
+    def _world_changed(self):
+        self._world_summary = None
+        self.refresh()
+
+    def _set_summary(self, text):
+        """Show text and keep it for Copy; an empty text shows a hint and disables Copy."""
+        self.summary = text
+        self.summary_text.config(state="normal")
+        self.summary_text.delete("1.0", "end")
+        self.summary_text.insert("1.0", text or "Open a save to see the run summary.")
+        self.summary_text.config(state="disabled")
+        self.btn_copy.state(["!disabled"] if text else ["disabled"])
+
+    def _refresh_summary(self):
+        if self.ctx.save is None:
+            self._set_summary("")
+            return
+        w = self.ctx.world
+        try:
+            if w is not None and (self._world_summary is None or self._world_summary[0] is not w):
+                self._world_summary = (w, dw_summary.world_part(w))
+            text = dw_summary.to_text(dw_summary.build(
+                self.ctx.save, world_summary=self._world_summary[1] if w is not None else None))
+        except Exception as e:  # fail soft: the rest of the tab still works
+            text = "The run summary could not be built: %s" % e
+        if self.ctx.dirty or self.ctx.world_dirty:
+            text += "\n(Includes edits that are not saved yet.)"
+        self._set_summary(text)
+
+    def copy_summary(self):
+        if not self.summary:
+            return
+        self.clipboard_clear()
+        self.clipboard_append(self.summary)
+        self.ctx.status("Copied the run summary.")
 
     def refresh(self):
         s = self.ctx.save
@@ -77,7 +136,8 @@ class CharacterTab(ttk.Frame):
         if s is None:
             for v in self.vars.values():
                 v.set("-")
-            self.empty_label.pack(side="top", anchor="w", before=self.info_frame)
+            self.empty_label.pack(side="top", anchor="w", before=self.body)
+            self._refresh_summary()
             return
         r = s.root
         meta = r.get("meta_data", {}) or {}
@@ -103,7 +163,8 @@ class CharacterTab(ttk.Frame):
             self.vars[label].set(_fmt_num(val) if val is not None else "-")
         if hardcore:
             self.hardcore_label.pack(side="top", fill="x", pady=(0, 8),
-                                     before=self.info_frame)
+                                     before=self.body)
+        self._refresh_summary()
 
 
 class SkillsTab(ttk.Frame):

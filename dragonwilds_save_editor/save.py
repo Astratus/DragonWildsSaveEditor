@@ -25,6 +25,7 @@ installed console script; from a source checkout use
     dwsave "MyCharacter#1.json" skills
     dwsave "MyCharacter#1.json" set-skill Mining --level 60
     dwsave "MyCharacter#1.json" --dry-run set-skill Magic --xp 200000
+    dwsave "MyCharacter#1.json" summary --world "MyWorld.sav"
     dwsave "MyCharacter#1.json" selftest
 
 Library use:
@@ -707,6 +708,16 @@ def cmd_set_skill(s, a):
     s.save(a.force, a.dry_run)
 
 
+def cmd_summary(s, a):
+    from . import spud, summary  # local: only this read-only command needs the world reader
+    world = spud.WorldFile(a.world) if a.world else None
+    result = summary.build(s, world)
+    if a.json:
+        print(json.dumps(result, indent=1, ensure_ascii=False))
+    else:
+        print(summary.to_text(result))
+
+
 def cmd_selftest(s, a):
     out = s.to_text()
     orig = s.original_text
@@ -773,6 +784,11 @@ def build_parser():
     g.add_argument("--level", type=int)
     g.add_argument("--xp", type=int)
     sp.set_defaults(fn=cmd_set_skill)
+
+    sp = sub.add_parser("summary", help="read-only run summary (skills, main quest, map, unlocks, ...)")
+    sp.add_argument("--world", help="also summarise this world .sav (defeated bosses, lodestones)")
+    sp.add_argument("--json", action="store_true", help="print JSON instead of text")
+    sp.set_defaults(fn=cmd_summary)
 
     sub.add_parser("selftest", help="check the writer reproduces the file exactly").set_defaults(fn=cmd_selftest)
     return p
