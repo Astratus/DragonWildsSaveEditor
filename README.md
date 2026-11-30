@@ -33,6 +33,7 @@ The editor's code imports no networking module, and a unit test checks that. The
 | **Add Items** | Search a catalog of 1,600+ items and add them. Items go into the right inventory section, and counts stay within the normal stack size. The catalog is included, generated from the game's own files (see [The item catalog](#the-item-catalog)). |
 | **Unlocks** | Lock or unlock recipes, building pieces and spells. |
 | **Main Quest** | Revert the main questline to an earlier, verified checkpoint, for example "ready to challenge Imaru". It only goes back, never forward. See [how it works](docs/SCOPE.md#the-main-questline-linear-revert-only). |
+| **Side Quests** | Revert a few fully understood side quests (A Room with a Garou, A Melody Remembered) to an earlier, verified checkpoint, for example to replay them. Only that quest changes. See [which ones and why](docs/SCOPE.md#side-quests-independent-revert-only). |
 | **World** *(experimental)* | Look inside the world picked in the toolbar's **World** row: defeated bosses, progress tags, cached guest characters, lodestones and an object search. A few small edits are possible, including activating or removing the four fixed lodestones, but **none have been tested in game**. |
 | **Map** | Show or hide map regions (fog of war), and view or edit the Sanguine Urns and kebbit burrows you have found. The fog is cosmetic: travel is gated by quest progress, not the map. |
 | **Backups** | Create, restore, delete and prune backups of the open character or the focused world. |

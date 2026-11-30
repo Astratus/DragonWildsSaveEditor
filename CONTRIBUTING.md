@@ -68,6 +68,8 @@ A new or changed checkpoint needs evidence:
   Don't raise a rating unless every record-level value is traced or confirmed.
 - **Test it.** Add or update a case in `tests/test_questline.py` so the checkpoint is applied to a copy and lands exactly.
 
+Side-quest checkpoints (`side_quests.json`) follow the same evidence and rating rules, and the quest must also meet the selection rule in [docs/research/side_quests.md](docs/research/side_quests.md#selection-rule): no other quest depends on it, no world-side switches or events, no unrepeatable pickups, no tutorial, and it is not a main quest or one of a main quest's helper records. Fill in the quest's `dependents` (the quests whose flows test it; usually empty) and `dependents_evidence` (how you checked). Test them in `tests/test_sidequests.py`.
+
 Wiki text is CC BY-NC-SA 3.0, so paraphrase it and link the page instead of quoting it in bundled data.
 
 The full rating table and what applying a checkpoint does are in [docs/development.md](docs/development.md#quest-checkpoints).

@@ -31,6 +31,7 @@ TAB_SPECS = [
     ("Add Items", ".catalog_tab", "CatalogTab"),
     ("Unlocks", ".unlocks_tab", "UnlocksTab"),
     ("Main Quest", ".quests_tab", "QuestsTab"),
+    ("Side Quests", ".side_quests_tab", "SideQuestsTab"),
     ("World", ".world_tab", "WorldTab"),
     ("Map", ".map_tab", "MapTab"),
     ("Backups", ".backups_tab", "BackupsTab"),

@@ -56,6 +56,7 @@ CI runs the same suite on every push and pull request (Windows with Python 3.12,
   | `DW_TEST_GAME_DIR` | A RuneScape: Dragonwilds installation folder. Enables the real-install tests (read only): the build from it passes the self-check, reproduces the bundled catalog byte for byte when the game version matches, and the map and lodestone data verify against its world level. |
   | `DW_SMOKE_TEST=1` | Makes the GUI close itself 0.5 s after it starts, so it can be launched headlessly. |
 - **Questline test.** `tests/test_questline.py` applies every reachable checkpoint to a copy of the fixture, saves it, reloads it and checks that the save lands exactly on that checkpoint with a byte-exact round trip.
+- **Side-quest test.** `tests/test_sidequests.py` does the same for every enabled side-quest checkpoint (with A Melody Remembered first put in its flow-traced completed state, so each checkpoint is behind). It also checks that nothing outside that quest's record and marker changes, that main-quest records are untouched, and the GUI confirmations.
 
 Never commit real saves, even as fixtures. If you need a new fixture, generate it with `tests/make_fixture.py` and check the result for names and GUIDs before committing.
 
@@ -152,6 +153,7 @@ dragonwilds_save_editor/     the application package
   lodestones.py              world lodestones: list; activate/remove the four fixed ones (experimental)
   map.py                     fog of war, Sanguine Urns and kebbit burrows in the character save
   questline.py               the linear, revert-only main-quest checkpoint engine
+  sidequests.py              revert-only side-quest checkpoints (reuses questline.py's helpers)
   summary.py                 read-only run summary of a character (and the focused world)
   paths.py                   bundled-resource, user-data and game-save paths
   gui/                       tkinter GUI, one module per tab (incl. map_tab.py), shared state
@@ -222,6 +224,10 @@ Rules for changing checkpoints:
 - Add or update a test so the checkpoint is applied to a copy and lands exactly.
 
 The research behind the current checkpoints is indexed in [research/README.md](research/README.md).
+
+### Side quests
+
+`side_quests.json` lists the few side quests that can be reverted, each with its own ordered checkpoints, the first being the game's not-started form. They use the same `rating_rule`, `min_confidence` and acknowledgement rule, and `sidequests.py` reuses `questline.py`'s record and marker helpers. A revert writes only that quest's record and its own map markers. It is refused for a quest whose listed `dependents` have been started, for resetting the tracked quest, and for any entry overlapping the main questline's records or markers (`check_independent`). A side quest is listed only if it meets the selection rule in [research/side_quests.md](research/side_quests.md#selection-rule): no other quest depends on it, no world-side switches or events, no unrepeatable pickups, and no tutorial.
 
 ## Keeping the repository free of personal data
 

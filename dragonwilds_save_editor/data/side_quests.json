@@ -1,0 +1,115 @@
+{
+  "_about": "Side-quest checkpoints (revert only). Each side quest is independent of the main questline and of every other quest; only quests whose whole state lives in their own character-save record are listed. Derived from datamined quest flows (RSDWArchive 1.0.2.0), cross-checked with the synthetic fixture (built from real saves) and the wiki; see docs/research/side_quests.md.",
+  "min_confidence": "high",
+  "rating_rule": "Same rule as main_questline.json: very high = every quest-record value traced to a flow write, continuation gates/world needs traced or wiki-CONFIRMED, no conflict with real saves; a remaining inference that is only an extra harmless cleanup action does not lower the rating. high = one untraced item that is safe either way.",
+  "selection_rule": "A side quest is listed only if: no other quest flow (main or side) tests its state or variables; it uses no world-side switches, levers, seals, doors, puzzles or world events; replaying it needs no one-time pickup that cannot be obtained again; it is not a tutorial quest; and its quest ID is not a main quest or a main quest's helper record. sidequests.check_independent() enforces the ID part against main_questline.json.",
+  "not_started": {"QuestState": 0, "QuestObjective": "None", "QuestInts": [], "QuestBools": []},
+  "quests": [
+    {
+      "quest_id": "4G_ph0XQeA1Nc72_CVO6HQ",
+      "name": "A Room with a Garou",
+      "internal_name": "ElderGarou",
+      "region": "Ghornfell",
+      "wiki": "https://dragonwilds.runescape.wiki/w/A_Room_With_A_Garou",
+      "flows": ["RSDragonwilds/Content/Gameplay/Quests/ElderGarou/QF_ElderGarou.json"],
+      "wiki_summary": "Caratacus the Elder, a blind garou, asks you to build a home around him; speak to him again once it stands. Rewards three decoration building pieces.",
+      "dependents": [],
+      "dependents_evidence": "QuestData.json (RSDWArchive 1.0.2.0): no other quest has a crossQuestRef or prerequisite on Quest_ElderGarou, and no other flow writes the ElderGarou quest location. checkpoints_ilh.md already notes the quest is unrelated to Icthlarin's Little Helper.",
+      "checkpoints": [
+        {
+          "id": "garou_not_started",
+          "label": "A Room with a Garou: not started",
+          "quest_id": "4G_ph0XQeA1Nc72_CVO6HQ",
+          "state": 0,
+          "objective": "None",
+          "ints": {},
+          "bools_true": [],
+          "bools_false": [],
+          "locations": {"ElderGarou": "__absent__"},
+          "confidence": "very high",
+          "evidence": [
+            "Not-started record = the game's own form (state 0, objective None, no ints or bools), as the game writes it for side quests it has not started (e.g. Animal Magnetism in the fixture).",
+            "QF_ElderGarou writes exactly one variable: IntroDialogueDone=true (QFT_SetQuestBool_C_11), followed by GiveQuest, objective Objective1 and quest location ElderGarou revealed (QFT_UpdateQuestLocation_C_0). Before that intro nothing is written, so the bool and the marker are absent.",
+            "The only other writers are QFT_UnlockBuildingPieces_C_1 (three decorations) and QFT_CompleteQuest_C_0. No flow ever hides the ElderGarou marker, which is why a completed quest keeps it true (fixture).",
+            "Continuation: when the quest is not Complete, Caratacus checks QFR_IsSheltered; not sheltered and state exactly Ungiven -> the intro dialogue and GiveQuest; sheltered -> completes directly. Wiki: talk to Caratacus, build a house around him, talk to him again.",
+            "BP_NPC_Elder_Garou has no persisted variables of its own; its SpudPostRestore/OnRep only refresh the quest indicator from the local player's quest state."
+          ],
+          "open_questions": [
+            "The home you built is world state and is not touched. If it still stands, talking to Caratacus completes the quest again straight away (the flow's sheltered branch). Demolish it first to replay the build.",
+            "The three decoration unlocks are kept; completing again re-unlocks them, which changes nothing."
+          ]
+        }
+      ]
+    },
+    {
+      "quest_id": "O3ruOkgGHBqwIheSH_7BBg",
+      "name": "A Melody Remembered",
+      "internal_name": "Quest_AMelodyRemebered",
+      "region": "Ghornfell",
+      "wiki": "https://dragonwilds.runescape.wiki/w/A_Melody_Remembered",
+      "flows": ["RSDragonwilds/Content/Gameplay/Quests/AMelodyRemebered/QF_AMelodyRemebered.json"],
+      "wiki_summary": "A jewellery box in the Highlands asks first for an inspiring ring of Runecrafting and then for an amulet of Magic (both craftable); handing over both rewards Ravanna's Ring and its recipe.",
+      "dependents": [],
+      "dependents_evidence": "QuestData.json (RSDWArchive 1.0.2.0): no other quest has a crossQuestRef or prerequisite on Quest_AMelodyRemebered, no other flow reads its variables, and no other flow writes the JewelleryBox quest location. The two items it takes are consumed by no other quest.",
+      "checkpoints": [
+        {
+          "id": "melody_not_started",
+          "label": "A Melody Remembered: not started",
+          "quest_id": "O3ruOkgGHBqwIheSH_7BBg",
+          "state": 0,
+          "objective": "None",
+          "ints": {},
+          "bools_true": [],
+          "bools_false": [],
+          "locations": {"JewelleryBox": "__absent__"},
+          "confidence": "high",
+          "inference": "Only matters when you revert a COMPLETED quest: the jewellery box hides itself while the quest bool ItemsAdded is true (BP_NPC_Jewellery_Box, NPCVisibilitySettings), and this revert removes ItemsAdded. The box is expected to show again when the game loads the save, because its visibility is read from the character's quest record, but that re-check is native code and not traced. Worst case if it does not reappear: the box stays invisible, so the quest cannot be started again and stays not started. The save is not damaged; to undo, restore the backup the editor made before saving (the pre-quest snapshot or the character's .pyedit.bak; see Restoring a backup in the README). Reverting a quest that is still in progress has no such risk (ItemsAdded was never set).",
+          "evidence": [
+            "Not-started record = the game's own form (state 0, objective None, no ints or bools).",
+            "QF_AMelodyRemebered: the first interaction writes IntroDialogueDone=true (QFT_SetQuestBool_C_3), GiveQuest, objective Objective1 and quest location JewelleryBox revealed (QFT_UpdateQuestLocation_C_0). Nothing is written before it, so the bool and the marker are absent.",
+            "Restarting needs an inspiring ring of Runecrafting and an amulet of Magic. Both have crafting recipes (RECIPE_Trinket_Inspiring_Runecrafting, RECIPE_Trinket_Amulet_of_Magic) and the wiki lists how to craft them, so neither is a one-time pickup.",
+            "Ravanna's Ring and its recipe (rewards) are kept."
+          ]
+        },
+        {
+          "id": "melody_given",
+          "label": "A Melody Remembered: box found, needs the ring",
+          "quest_id": "O3ruOkgGHBqwIheSH_7BBg",
+          "state": 1,
+          "objective": "Objective1",
+          "ints": {},
+          "bools_true": ["IntroDialogueDone"],
+          "bools_false": [],
+          "locations": {"JewelleryBox": true},
+          "confidence": "high",
+          "inference": "Only matters when you revert a COMPLETED quest: the jewellery box hides itself while the quest bool ItemsAdded is true (BP_NPC_Jewellery_Box, NPCVisibilitySettings), and this revert removes ItemsAdded. The box is expected to show again when the game loads the save, because its visibility is read from the character's quest record, but that re-check is native code and not traced. Worst case if it does not reappear: the quest is stuck in progress for good, with its map marker pointing at an invisible box, and the only fix is restoring the backup the editor made before saving (the pre-quest snapshot or the character's .pyedit.bak; see Restoring a backup in the README). Reverting a quest that is still in progress has no such risk (ItemsAdded was never set).",
+          "evidence": [
+            "Every value is written by the intro branch of QF_AMelodyRemebered: IntroDialogueDone=true, GiveQuest (state 1), QFT_SetQuestObjective_C_3 Objective1, JewelleryBox revealed.",
+            "Matches a genuine game-written record exactly: the fixture (built from a real save) holds state 1, objective Objective1, the single bool IntroDialogueDone, no ints, and JewelleryBox=true.",
+            "Continuation: with AMelodyRemebered_Beat 0 (absent) and the ring in the inventory, the box offers 'Place the inspiring ring of runecrafting?'. Wiki step 1.",
+            "Objective1 is a key of the quest's Objectives map ('The jewellery box requires a specific ring.')."
+          ]
+        },
+        {
+          "id": "melody_ring_placed",
+          "label": "A Melody Remembered: ring placed, needs the amulet",
+          "quest_id": "O3ruOkgGHBqwIheSH_7BBg",
+          "state": 1,
+          "objective": "Objective2",
+          "ints": {"AMelodyRemebered_Beat": 1},
+          "bools_true": ["IntroDialogueDone"],
+          "bools_false": [],
+          "locations": {"JewelleryBox": true},
+          "confidence": "high",
+          "inference": "Only matters when you revert a COMPLETED quest: the jewellery box hides itself while the quest bool ItemsAdded is true (BP_NPC_Jewellery_Box, NPCVisibilitySettings), and this revert removes ItemsAdded. The box is expected to show again when the game loads the save, because its visibility is read from the character's quest record, but that re-check is native code and not traced. Worst case if it does not reappear: the quest is stuck in progress for good, with its map marker pointing at an invisible box, and the only fix is restoring the backup the editor made before saving (the pre-quest snapshot or the character's .pyedit.bak; see Restoring a backup in the README). Reverting a quest that is still in progress has no such risk (ItemsAdded was never set).",
+          "evidence": [
+            "Placing the ring: QFT_TakeItemFromPlayer_C_1 (the ring), QFT_SetQuestObjective_C_5 Objective2, QFT_ModifyQuestInt_C_1 AMelodyRemebered_Beat with ModifierValue 1 and no operator, which is a SET (write semantics confirmed in checkpoints_flow.md). No bool is written.",
+            "Completion (the step this checkpoint undoes) writes only ItemsAdded=true and CompleteQuest, after taking the amulet and giving Ravanna's Ring and its recipe. The objective stays Objective2.",
+            "Continuation: the amulet branch requires AMelodyRemebered_Beat==1 (QFR_TestQuestInt_C_1) and an amulet of Magic in the inventory. Wiki step 2.",
+            "The ring was consumed when it was placed, so nothing has to be added back. No real save sits at this step; every value is traced to a flow write."
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -37,16 +37,22 @@ def load(path=DATA_PATH):
     (default "very high") and it is not explicitly marked "blocked"."""
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
-    floor = CONFIDENCE_RANK[data.get("min_confidence", "very high")]
-    for c in data["checkpoints"]:
+    mark_enabled(data["checkpoints"], data.get("min_confidence", "very high"))
+    return data
+
+
+def mark_enabled(checkpoints, min_confidence):
+    """Set c["enabled"] (and a disabled_reason) on each checkpoint from its confidence.
+    Shared with the side-quest checkpoints (sidequests.py)."""
+    floor = CONFIDENCE_RANK[min_confidence]
+    for c in checkpoints:
         ok = CONFIDENCE_RANK.get(c.get("confidence", "low"), 0) >= floor and not c.get("blocked")
         c["enabled"] = ok
         if not ok and not c.get("disabled_reason"):
             c["disabled_reason"] = c.get("blocked") or "Confidence is %s; the minimum is %s." % (
-                c.get("confidence"), data.get("min_confidence", "very high"))
+                c.get("confidence"), min_confidence)
         elif ok:
             c.pop("disabled_reason", None)
-    return data
 
 
 def needs_ack(cp):
@@ -188,24 +194,15 @@ def linearity_problem(save, data, cp):
 
 def plan(save, data, cp, include_optional=False):
     """List of human-readable change lines for applying cp."""
-    lines = []
     order = data["main_quest_order"]
     names = data.get("quest_names", {})
-    q = find_quest(save, cp["quest_id"]) or {}
     qn = names.get(cp["quest_id"], cp["quest_id"])
+    lines = record_plan(save, cp, qn)
 
     def diff(label, before, after):
         if before != after:
             lines.append("%s: %s -> %s" % (label, before, after))
 
-    diff("%s state" % qn, q.get("QuestState"), cp["state"])
-    diff("%s objective" % qn, q.get("QuestObjective"), cp["objective"])
-    have_i, want_i = _vars(q, "QuestInts"), dict(cp.get("ints", {}))
-    for k in sorted(set(have_i) | set(want_i)):
-        diff("%s int %s" % (qn, k), have_i.get(k, ABSENT), want_i.get(k, ABSENT))
-    have_b, want_b = _vars(q, "QuestBools"), _wanted_bools(cp)
-    for k in sorted(set(have_b) | set(want_b)):
-        diff("%s flag %s" % (qn, k), have_b.get(k, ABSENT), want_b.get(k, ABSENT))
     for rid, rec in (cp.get("related_records") or {}).items():
         rq = find_quest(save, rid) or {}
         if (rq.get("QuestState"), rq.get("QuestObjective")) != (rec["QuestState"], rec["QuestObjective"]):
@@ -218,8 +215,7 @@ def plan(save, data, cp, include_optional=False):
                 lines.append("%s%s: reset to not started (state %s -> 0, %d flags cleared)" % (
                     names.get(qid, qid), "" if rid == qid else " (linked record %s)" % rid,
                     lq.get("QuestState"), len(lq.get("QuestBools", []))))
-    for loc, want in cp.get("locations", {}).items():
-        diff("map marker %s" % loc, _location(save, loc), want)
+    lines += location_plan(save, cp.get("locations", {}))
     diff("tracked main quest", _qp(save).get("QuestTrackedMain", ABSENT), cp.get("tracked_main", ABSENT))
     for it in cp.get("inventory_add", []):
         if not _holds(save, it["id"]):
@@ -236,6 +232,59 @@ def plan(save, data, cp, include_optional=False):
         if h["id"] in hooks:
             lines.append("Replay the %s (remove hook %s from PlayerHooksTriggered)" % (h.get("label", "intro"), h["id"]))
     return lines
+
+
+def record_plan(save, cp, qn):
+    """Change lines for replacing cp["quest_id"]'s record by cp's state, objective, ints and bools."""
+    lines = []
+    q = find_quest(save, cp["quest_id"]) or {}
+
+    def diff(label, before, after):
+        if before != after:
+            lines.append("%s: %s -> %s" % (label, before, after))
+
+    diff("%s state" % qn, q.get("QuestState"), cp["state"])
+    diff("%s objective" % qn, q.get("QuestObjective"), cp["objective"])
+    have_i, want_i = _vars(q, "QuestInts"), dict(cp.get("ints", {}))
+    for k in sorted(set(have_i) | set(want_i)):
+        diff("%s int %s" % (qn, k), have_i.get(k, ABSENT), want_i.get(k, ABSENT))
+    have_b, want_b = _vars(q, "QuestBools"), _wanted_bools(cp)
+    for k in sorted(set(have_b) | set(want_b)):
+        diff("%s flag %s" % (qn, k), have_b.get(k, ABSENT), want_b.get(k, ABSENT))
+    return lines
+
+
+def location_plan(save, locations):
+    """Change lines for setting quest-marker locations ({id: bool or ABSENT})."""
+    return ["map marker %s: %s -> %s" % (loc, _location(save, loc), want)
+            for loc, want in locations.items() if _location(save, loc) != want]
+
+
+def write_record(save, cp):
+    """Replace cp["quest_id"]'s record (appending it if missing) by cp's exact values."""
+    q = find_quest(save, cp["quest_id"])
+    if q is None:
+        q = {"QuestId": cp["quest_id"]}
+        _qp(save).setdefault("Quests", []).append(q)
+    q["QuestState"] = cp["state"]
+    q["QuestObjective"] = cp["objective"]
+    q["QuestInts"] = _rebuild(q.get("QuestInts", []), dict(cp.get("ints", {})))
+    q["QuestBools"] = _rebuild(q.get("QuestBools", []), _wanted_bools(cp))
+    return q
+
+
+def set_locations(save, locations):
+    """Set, update or remove (ABSENT) QuestLocations entries; other entries are untouched."""
+    locs = _qp(save).setdefault("QuestLocations", [])
+    for loc_id, want in locations.items():
+        idx = next((i for i, l in enumerate(locs) if l.get("QuestLocationId") == loc_id), None)
+        if want == ABSENT:
+            if idx is not None:
+                del locs[idx]
+        elif idx is None:
+            locs.append({"QuestLocationId": loc_id, "QuestLocationsState": want})
+        else:
+            locs[idx]["QuestLocationsState"] = want
 
 
 def _hooks_list(save):
@@ -290,14 +339,7 @@ def apply(save, data, cp, include_optional=False, acknowledged=False):
     order = data["main_quest_order"]
 
     # 1. the checkpoint quest's record
-    q = find_quest(save, cp["quest_id"])
-    if q is None:
-        q = {"QuestId": cp["quest_id"]}
-        _qp(save).setdefault("Quests", []).append(q)
-    q["QuestState"] = cp["state"]
-    q["QuestObjective"] = cp["objective"]
-    q["QuestInts"] = _rebuild(q.get("QuestInts", []), dict(cp.get("ints", {})))
-    q["QuestBools"] = _rebuild(q.get("QuestBools", []), _wanted_bools(cp))
+    write_record(save, cp)
 
     # 1b. other save rows of the same quest, when the checkpoint defines them
     for rid, rec in (cp.get("related_records") or {}).items():
@@ -322,16 +364,7 @@ def apply(save, data, cp, include_optional=False, acknowledged=False):
                 lq["QuestBools"] = []
 
     # 3. quest-marker locations
-    locs = _qp(save).setdefault("QuestLocations", [])
-    for loc_id, want in cp.get("locations", {}).items():
-        idx = next((i for i, l in enumerate(locs) if l.get("QuestLocationId") == loc_id), None)
-        if want == ABSENT:
-            if idx is not None:
-                del locs[idx]
-        elif idx is None:
-            locs.append({"QuestLocationId": loc_id, "QuestLocationsState": want})
-        else:
-            locs[idx]["QuestLocationsState"] = want
+    set_locations(save, cp.get("locations", {}))
 
     # 4. tracked main quest
     if cp.get("tracked_main"):
