@@ -10,6 +10,7 @@ SkillsTab edits skill XP in memory via SaveFile.set_skill and calls ctx.mark_dir
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
+from .. import map as dw_map
 from .. import summary as dw_summary
 
 XP_WARN = 1_000_000
@@ -81,13 +82,17 @@ class CharacterTab(ttk.Frame):
         self.btn_copy = ttk.Button(bar, text="Copy summary as text", command=self.copy_summary)
         self.btn_copy.pack(side="left")
         ttk.Label(bar, foreground="gray",
-                  text="Includes the world picked in the toolbar's World row, if any. "
-                       "Only what the saves record is shown.").pack(side="left", padx=10)
+                  text="Covers the world picked in the toolbar's World row, if any. The copied "
+                       "text includes the character and world names.").pack(side="left", padx=10)
         self.summary_text = tk.Text(run, height=10, wrap="word", state="disabled",
                                     font="TkDefaultFont", relief="flat")
         self.summary_text.pack(fill="both", expand=True)
         self.summary = ""
         self._world_summary = None   # (WorldFile, world_part()) of the focused world
+        # Bundled quest and map data: loaded once, like the Main Quest and Map tabs do.
+        # (If the quest data can't be loaded, build() tries again and adds a note.)
+        self._questline = dw_summary.load_questline()[0]
+        self._map_data = dw_map.load_map_data()
 
         ctx.on_change(self.refresh)
         ctx.on_world_change(self._world_changed)
@@ -115,9 +120,10 @@ class CharacterTab(ttk.Frame):
             if w is not None and (self._world_summary is None or self._world_summary[0] is not w):
                 self._world_summary = (w, dw_summary.world_part(w))
             text = dw_summary.to_text(dw_summary.build(
-                self.ctx.save, world_summary=self._world_summary[1] if w is not None else None))
+                self.ctx.save, questline_data=self._questline, map_data=self._map_data,
+                world_summary=self._world_summary[1] if w is not None else None))
         except Exception as e:  # fail soft: the rest of the tab still works
-            text = "The run summary could not be built: %s" % e
+            text = "The run summary could not be built (%s)." % dw_summary.describe_error(e)
         if self.ctx.dirty or self.ctx.world_dirty:
             text += "\n(Includes edits that are not saved yet.)"
         self._set_summary(text)

@@ -11,6 +11,7 @@ import io
 import json
 import os
 import unittest
+from unittest import mock
 
 try:
     from . import _helpers as H
@@ -154,23 +155,91 @@ class SummaryTests(H.TempSaveCase):
         self.assertIn("Bosses defeated: 0", S.to_text(r))
 
     def test_unreadable_world_parts_become_notes(self):
+        secret = os.path.join("C:\\", "Users", "SecretUser", "Saved", "SaveGames")
+
         class Broken:
-            path = "x.sav"
+            path = os.path.join(secret, "My World.sav")
 
             def world_name(self):
                 return None
 
             def defeated_bosses(self):
-                raise LookupError("this world has no WorldProgressManager")
+                raise LookupError("no WorldProgressManager in %s" % self.path)
 
             def all_objects(self):
-                raise dw_spud.FormatError("bad")
+                raise FileNotFoundError(2, "No such file", os.path.join(secret, "x.sav"))
 
         r = S.build(self.s, Broken())
         self.assertNotIn("bosses_defeated", r["world"])
         self.assertNotIn("lodestones", r["world"])
         self.assertEqual(len(r["notes"]), 2)
-        self.assertIn("World: (name unknown)", S.to_text(r))
+        self.assertNotIn("path", r["world"])
+        text = S.to_text(r)
+        self.assertIn("World: My World", text)     # falls back to the file's base name
+        self.assertNotIn("SecretUser", text)
+        self.assertNotIn("SecretUser", json.dumps(r))
+        self.assertIn("(LookupError)", text)
+
+    def test_describe_error_is_path_free(self):
+        p = os.path.join("C:\\", "Users", "SecretUser", "x.json")
+        self.assertEqual(S.describe_error(FileNotFoundError(2, "No such file", p)),
+                         "FileNotFoundError, x.json")
+        self.assertEqual(S.describe_error(ValueError("bad value in %s" % p)), "ValueError")
+
+    def test_questline_load_failure_note_is_path_free(self):
+        p = os.path.join("C:\\", "Users", "SecretUser", "main_questline.json")
+        with mock.patch.object(L, "load", side_effect=FileNotFoundError(2, "No such file", p)):
+            r = S.build(self.s)
+        self.assertNotIn("main_quest", r)
+        self.assertIn("Main quest: quest data could not be loaded (FileNotFoundError, "
+                      "main_questline.json).", r["notes"])
+        self.assertNotIn("SecretUser", json.dumps(r))
+        self.assertIn("skills", r)
+
+    def test_odd_save_contents_fail_soft(self):
+        cases = {
+            "Character": lambda root, p: root.__setitem__("Hardcore", [1, 2]),
+            "Skills": lambda root, p: p["Skills"]["Skills"].append({"Xp": 5}),
+            "Skills ": lambda root, p: p["Skills"]["Skills"].append("not a skill"),
+            "Main quest": lambda root, p: p["QuestProgress"].__setitem__("Quests", None),
+            "Map regions": lambda root, p: p["RevealedFog"].__setitem__("RevealedRegionsBitmap", "abc"),
+        }
+        for label, breaker in cases.items():
+            with self.subTest(label):
+                s = self.open()
+                breaker(s.root, s.root["GameProgress"])
+                before = copy.deepcopy(s.root)
+                r = S.build(s)
+                self.assertIn("%s could not be read" % label.strip(), " ".join(r["notes"]))
+                self.assertIn("unlocks", r)          # the other parts are still there
+                self.assertEqual(s.root, before)
+                text = S.to_text(r)
+                json.dumps(r, allow_nan=False)
+                if label == "Character":
+                    self.assertIsNone(r["character"]["hardcore"])
+                    self.assertIn("Run summary: SampleHero (hardcore: unknown)", text)
+
+    def test_bad_playtime_is_left_out(self):
+        for sim, wall in ((float("nan"), -5.0), (float("inf"), float("-inf"))):
+            ch = self.prog["Character"]
+            ch["Playtime_sim"], ch["Playtime_wall"] = sim, wall
+            r = S.build(self.s)
+            self.assertNotIn("playtime", r)
+            json.dumps(r, allow_nan=False)
+            self.assertNotIn("Playtime", S.to_text(r))
+        ch["Playtime_wall"] = 60.0
+        self.assertEqual(S.build(self.s)["playtime"], {"wall_clock_seconds": 60})
+
+    def test_missing_map_data_is_noted(self):
+        md = M.load_map_data(os.path.join(self.dir, "missing_map_points.json"))
+        r = S.build(self.s, map_data=md)
+        self.assertIn(S.MAP_DATA_NOTE, r["notes"])
+        self.assertIsNone(r["map"]["urns_total"])
+        self.assertIsNone(r["map"]["burrows_total"])
+        text = S.to_text(r)
+        self.assertIn("Sanguine Urns used: 0/? (+15 not in the map data)", text)
+        self.assertIn("Kebbit burrows: 0/? found, 0/? activated", text)
+        self.assertNotIn(self.dir, text)
 
     def test_world_summary_is_reused(self):
         part = S.world_part(_world(name="World A"))
@@ -217,6 +286,41 @@ class SummaryCliTests(H.TempSaveCase):
         self.assertEqual(r["world"]["bosses_defeated"], ["ai_boss_velgar", "ai_boss_imaru"])
         self.assertEqual(H.read_bytes(world), world_bytes)
         self.assertEqual(H.read_bytes(self.path), self.orig_bytes)
+        self.assertNotIn("path", r["world"])
+        self.assertNotIn(self.dir.replace("\\", "\\\\"), out)
+        self.assertNotIn(self.dir, out)
+
+    def test_json_is_ascii_on_a_cp1252_stdout(self):
+        name = "Sämple中"
+        with open(self.path, "rb") as f:
+            raw = f.read()
+        with open(self.path, "wb") as f:
+            f.write(raw.replace(b"SampleHero", name.encode("utf-8")))
+        buf = io.BytesIO()
+        out = io.TextIOWrapper(buf, encoding="cp1252", newline="")   # a redirected Windows console
+        with contextlib.redirect_stdout(out):
+            rc = dw_save.main([self.path, "summary", "--json"])
+        out.flush()
+        self.assertEqual(rc, 0)
+        data = buf.getvalue()
+        self.assertTrue(data)
+        data.decode("ascii")                       # raises if any byte is not ASCII
+        self.assertEqual(json.loads(data.decode("ascii"))["character"]["name"], name)
+
+    def test_odd_save_never_gives_a_traceback(self):
+        s = dw_save.SaveFile(self.path, self.game)
+        s.root["Hardcore"] = []
+        s.root["GameProgress"]["Skills"]["Skills"].append("not a skill")
+        s.root["GameProgress"]["QuestProgress"]["Quests"] = None
+        s.root["GameProgress"]["RevealedFog"]["RevealedRegionsBitmap"] = "abc"
+        self.quiet_save(s)
+        for args in ((), ("--json",)):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc, out = self.run_cli(*args)
+            self.assertEqual(rc, 0)
+            self.assertNotIn("Traceback", err.getvalue() + out)
+            self.assertIn("could not be read", out)
 
 
 @unittest.skipIf(tk is None, "tkinter not available")
@@ -263,6 +367,30 @@ class CharacterTabSummaryTests(H.TempSaveCase):
         self.assertEqual(self.tk.clipboard_get(), self.tab.summary)
         self.assertIn("Copied", self.messages[-1])
         self.assertEqual(self.ctx.save.to_bytes(), self.orig_bytes)
+
+    def test_copy_hint_mentions_names(self):
+        def texts(w):
+            out = []
+            for c in w.winfo_children():
+                try:
+                    out.append(str(c.cget("text")))
+                except tk.TclError:
+                    pass
+                out += texts(c)
+            return out
+        self.assertTrue(any("character and world names" in t for t in texts(self.tab)))
+
+    def test_bundled_data_loaded_once(self):
+        from dragonwilds_save_editor.gui.character_tab import CharacterTab
+        with mock.patch.object(L, "load", wraps=L.load) as ql, \
+                mock.patch.object(M, "load_map_data", wraps=M.load_map_data) as ml:
+            tab = CharacterTab(self.tk, self.ctx)
+            self.ctx.load(self.path)
+            self.ctx.mark_dirty("x")
+            self.ctx.refresh_all()
+        self.assertEqual((ql.call_count, ml.call_count), (1, 1))
+        self.assertIn("Main quest: ", tab.summary)
+        self.assertIn("Sanguine Urns used: 15/21", tab.summary)
 
 
 if __name__ == "__main__":

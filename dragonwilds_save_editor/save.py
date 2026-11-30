@@ -713,7 +713,8 @@ def cmd_summary(s, a):
     world = spud.WorldFile(a.world) if a.world else None
     result = summary.build(s, world)
     if a.json:
-        print(json.dumps(result, indent=1, ensure_ascii=False))
+        # ASCII-only (\u escapes): a redirected Windows console (cp1252) can't encode every name.
+        print(json.dumps(result, indent=1))
     else:
         print(summary.to_text(result))
 
