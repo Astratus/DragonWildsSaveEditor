@@ -21,6 +21,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from .context import dw_save
+from .. import spud as dw_spud
 
 KIND_EDITOR = "Editor backup"
 KIND_PREVIOUS = "Game: previous save"
@@ -512,8 +513,7 @@ class BackupsTab(ttk.Frame):
                                  "first; it would overwrite the restored world.", parent=self)
             return None
         msg = ("Restore this world backup:\n%s\n(%s)\n\nover the focused world:\n%s ?\n\n"
-               "The current .sav is backed up first (.pyedit.bak), so this can be undone. "
-               "Consider deleting Saved\\SpudCache\\* afterwards so a stale cache can't shadow it."
+               "The current .sav is backed up first (.pyedit.bak), so this can be undone."
                % (self._display_name(path), kind, target))
         changes = self.ctx.world_changes() if hasattr(self.ctx, "world_changes") else []
         if changes:
@@ -528,8 +528,36 @@ class BackupsTab(ttk.Frame):
         messagebox.showinfo("Restored", "Restored %s.\nPrevious file kept as %s." %
                             (os.path.basename(path), os.path.basename(safety) if safety else "(none)"),
                             parent=self)
+        self._offer_spud_cache_move()
         self.refresh()
         return safety
+
+    def _offer_spud_cache_move(self):
+        """After restoring a live world: offer (default No) to MOVE Saved\\SpudCache aside, the
+        same reversible move as Save world (into the editor's backups folder, never deleted)."""
+        ctx = self.ctx
+        if not getattr(ctx, "world_is_live", False) or not hasattr(ctx, "spud_cache_files"):
+            return None
+        names = ctx.spud_cache_files()
+        if not names:
+            return None
+        shown = ", ".join(names[:5]) + (", ..." if len(names) > 5 else "")
+        if not messagebox.askyesno(
+                "Restore world backup",
+                "Saved\\SpudCache holds %d item(s) (%s). This is the game's working copy of a loaded "
+                "world. A stale copy may hide the restored world when the game next loads it.\n\n"
+                "Clear it now? The items are MOVED into the editor's backups folder "
+                "(spudcache_<date>\\SpudCache), not deleted, so you can put them back. Nothing is moved "
+                "while the game is running. Whether clearing it is needed has not been tested in game."
+                % (len(names), shown), icon="question", default="no", parent=self):
+            return None
+        try:
+            res = dw_spud.move_spud_cache(None, getattr(ctx, "spud_cache_dir", None))
+        except Exception as e:   # the restore is done: report, don't fail
+            res = {"folder": None, "dest": None, "moved": [], "failed": [],
+                   "skipped": "SpudCache could not be cleared: %s" % e}
+        ctx.status(dw_spud.spud_cache_summary(res))
+        return res
 
     def open_folder(self):
         """Open the selected backup's folder (with the file selected), else the target's folder."""

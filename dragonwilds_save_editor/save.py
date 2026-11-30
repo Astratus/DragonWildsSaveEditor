@@ -898,6 +898,8 @@ def build_parser():
     return p
 
 
+# Global dwsave flags that may come before `chars` and are passed on to the chars command line.
+CHARS_GLOBAL_FLAGS = ("--force", "--force-unsupported")
 # Commands that cannot work without the item catalog (the others show raw item IDs).
 CATALOG_COMMANDS = ("search", "add", "set-count", "repair")
 # Commands that write the save (refused on an unsupported version unless --force-unsupported).
@@ -915,10 +917,14 @@ def main(argv=None):
     if argv and argv[0] == "catalog":
         # dwsave catalog build|status: the catalog module's own command line.
         return catalog.main(argv[1:])
-    if argv and argv[0] in ("chars", "characters"):
-        # dwsave chars list|duplicate|rename|delete|export|import: character file management.
+    # dwsave [--force] [--force-unsupported] chars list|duplicate|rename|delete|export|import:
+    # character file management. The chars parser accepts these flags before its subcommand too.
+    lead = 0
+    while lead < len(argv) and argv[lead] in CHARS_GLOBAL_FLAGS:
+        lead += 1
+    if lead < len(argv) and argv[lead] in ("chars", "characters"):
         from . import characters
-        return characters.main(argv[1:])
+        return characters.main(argv[:lead] + argv[lead + 1:])
     a = build_parser().parse_args(argv)
     try:
         try:

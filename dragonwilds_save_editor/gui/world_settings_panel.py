@@ -129,9 +129,11 @@ class WorldSettingsPanel(ttk.Frame):
     def _fill(self):
         s = self.settings
         # Overwrite the form only for a different world, a load/reload/save/restore, or after
-        # this panel's own edit; another tab's edit keeps whatever is half typed here.
-        reset = (self._reset_form or self.ctx.world is not self._shown_world
-                 or getattr(self.ctx, "world_event", None) != "edit")
+        # this panel's own edit; another tab's edit, "allow saving anyway" or a new file written
+        # elsewhere (a local copy) keeps whatever is half typed here.
+        kept = getattr(self.ctx, "world_view_kept", None)
+        kept = kept() if kept is not None else getattr(self.ctx, "world_event", None) == "edit"
+        reset = self._reset_form or self.ctx.world is not self._shown_world or not kept
         self._reset_form = False
         self._shown_world = self.ctx.world
         self.custom_tree.delete(*self.custom_tree.get_children())

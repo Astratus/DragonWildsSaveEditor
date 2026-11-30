@@ -410,6 +410,48 @@ class WorldGuiTests(_TempWorlds):
         self.assertEqual([tab._rows[i][0] for i in tab.tree.get_children()], [cbak])
         self.assertEqual(tab.tree.heading("savecount", "text"), "SaveCount")
 
+    def test_restore_offers_to_move_spud_cache(self):
+        # After restoring a live world the Backups tab offers (default No) to MOVE SpudCache
+        # into the backups folder, like Save world; nothing is deleted.
+        big = self.copy(BIG)
+        snap = self.make_snapshot("full", "20261124-204942", BIG, SMALL)
+        cache = os.path.join(self.dir, "SpudCache")
+        os.makedirs(cache)
+        with open(os.path.join(cache, "L_World.lvl"), "wb") as f:
+            f.write(b"stale")
+        ctx = C.AppContext(self.tk)
+        ctx.game = H.game_data()
+        ctx.spud_cache_dir = cache
+        ctx.load_world(big)
+        self.assertTrue(ctx.world_is_live)
+        tab = BT.BackupsTab(self.tk, ctx)
+        tab.set_mode(BT.MODE_WORLD)
+
+        def restore(answers):
+            iid = next(i for i in tab.tree.get_children() if tab._rows[i][0] == snap)
+            tab.tree.selection_set(iid)
+            seq = list(answers)
+            with mock.patch.object(messagebox, "askyesno",
+                                   side_effect=lambda t, m, **k: self.asked.append((m, k)) or seq.pop(0)):
+                return tab.restore_selected()
+        self.assertTrue(restore([True, False]))                  # restore yes, cache no
+        self.assertIn("SpudCache", self.asked[-1][0])
+        self.assertEqual(self.asked[-1][1].get("default"), "no")
+        self.assertEqual(os.listdir(cache), ["L_World.lvl"])
+        self.assertTrue(restore([True, True]))                   # restore yes, cache yes
+        self.assertEqual(os.listdir(cache), [])
+        moved = glob.glob(os.path.join(self.snaps, "spudcache_*", "SpudCache", "L_World.lvl"))
+        self.assertEqual(len(moved), 1)
+        # Not offered for a world outside the game's SaveGames folder.
+        n = len(self.asked)
+        with open(os.path.join(cache, "x.tmp"), "wb") as f:
+            f.write(b"x")
+        other = self.copy(BIG, self.other)
+        ctx.load_world(other)
+        self.assertFalse(ctx.world_is_live)
+        self.assertIsNone(tab._offer_spud_cache_move())
+        self.assertEqual(len(self.asked), n)
+
     def test_app_world_row(self):
         from dragonwilds_save_editor.gui.app import App
         big = self.copy(BIG)

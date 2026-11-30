@@ -243,6 +243,7 @@ class AppContext:
         self.save = None
         self.dirty = False
         self.needs_full_snapshot = False
+        self.save_problems = []          # no stale read-only banner for a file that is gone
         self.refresh_all()
 
     def write(self, force=False):
@@ -285,6 +286,14 @@ class AppContext:
         """Register fn() to run after the focused world is loaded, reloaded, saved,
         restored, edited or closed (``ctx.world_event`` says which)."""
         self._world_listeners.append(fn)
+
+    # World events that keep the same world in memory (no load/reload/save/restore): views keep
+    # their half-typed forms, expanded trees and open dialogs.
+    KEEP_VIEW_EVENTS = ("edit", "readonly", "created")
+
+    def world_view_kept(self):
+        """True if the last world event left the focused world in memory unchanged on disk."""
+        return self.world_event in self.KEEP_VIEW_EVENTS
 
     def refresh_world(self, event=None):
         if event:

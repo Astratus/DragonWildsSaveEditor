@@ -195,6 +195,8 @@ class CharactersDialog(tk.Toplevel):
                         return None
                     acked.update(problems)
                     self.ctx.status("Saving allowed for this session despite the version warning.")
+                    if hasattr(self.ctx, "refresh_world"):
+                        self.ctx.refresh_world("readonly")   # banner, world Save button, World tab
                 kw["allow_unsupported"] = True
             except dw_chars.CharacterExistsError:
                 raise

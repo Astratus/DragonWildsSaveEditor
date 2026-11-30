@@ -497,6 +497,25 @@ class PanelTests(unittest.TestCase):
         tab = WorldTab(self.root, self.ctx)
         labels = [tab.nb.tab(t, "text") for t in tab.nb.tabs()]
         self.assertIn("Settings (experimental)", labels)
+        # Display order: the gated and ownership views first, the diagnostics last.
+        self.assertEqual(labels, ["Settings (experimental)", "Ownership", "Containers (experimental)",
+                                  "Defeated bosses", "Progress tags", "Lodestones", "Cached characters",
+                                  "Find objects", "Advanced browser (experimental)",
+                                  "Stations / weather / events (experimental)"])
+        self.assertEqual(tab.nb.index(tab.nb.select()), 0)
+
+    def test_non_edit_world_events_keep_the_form(self):
+        # "Allow saving anyway" (readonly) and a new file written elsewhere (created) keep the
+        # same world in memory: what is half typed in the form stays.
+        self.load()
+        self.ctx.experimental_enabled.set(True)
+        panel = self.P.WorldSettingsPanel(self.root, self.ctx)
+        panel.name_var.set("Half typed")
+        for event in ("readonly", "created"):
+            self.ctx.refresh_world(event)
+            self.assertEqual(panel.name_var.get(), "Half typed", event)
+        self.ctx.reload_world()                                   # a reload resets the form
+        self.assertEqual(panel.name_var.get(), "Test World")
 
     def test_options_menu_toggle_warns(self):
         from dragonwilds_save_editor.gui import app as A

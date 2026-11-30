@@ -63,6 +63,12 @@ def ask_multiline(parent, title, prompt, initial):
     return result.get("text")
 
 
+def _view_kept(ctx):
+    """True after an edit, an "allow saving anyway" or a new file written elsewhere."""
+    kept = getattr(ctx, "world_view_kept", None)
+    return kept() if kept is not None else getattr(ctx, "world_event", None) == "edit"
+
+
 def _trace_experimental(ctx, fn):
     var = getattr(ctx, "experimental_enabled", None)
     if var is not None and hasattr(var, "trace_add"):
@@ -411,7 +417,7 @@ class AdvancedBrowser(ttk.Frame):
 
     # ---- world changes ------------------------------------------------------------------------------
     def _on_world_change(self):
-        if self.world is not None and self.world is self._shown_world and self.ctx.world_event == "edit":
+        if self.world is not None and self.world is self._shown_world and _view_kept(self.ctx):
             self.refresh_values()
         else:
             self.rebuild()

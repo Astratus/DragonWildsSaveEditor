@@ -16,7 +16,6 @@ from tkinter import messagebox, simpledialog, ttk
 
 from .context import list_worlds, spud_cache_question  # noqa: F401
 from .world_settings_panel import WorldSettingsPanel
-from .context import list_worlds  # noqa: F401
 from .world_advanced import AdvancedBrowser, EmbeddedJsonView
 from .. import lodestones as dw_lodestones
 from .. import ownership as dw_owner
@@ -45,6 +44,22 @@ OWNER_NOTE = ("Who owns this world (account-level player ID) and which character
               "ownership is not established (see docs/research/world_ownership.md).")
 OTHER_WORLDS_LIMIT = 20   # other worlds parsed for player-ID suggestions / account lookup
 _BRIEF_CACHE = {}         # (path, mtime, size) -> ownership.world_brief()
+# Sub-tab labels. "(experimental)" marks the sub-tabs whose edits need Options > Enable
+# experimental world edits. The older boss, progress-tag and lodestone edits are not gated (each
+# asks for confirmation; their buttons say "experimental"), and the Ownership view is read-only
+# apart from its gated local-copy button.
+TAB_SETTINGS = "Settings (experimental)"
+TAB_OWNERSHIP = "Ownership"
+TAB_CONTAINERS = "Containers (experimental)"
+TAB_BOSSES = "Defeated bosses"
+TAB_TAGS = "Progress tags"
+TAB_LODESTONES = "Lodestones"
+TAB_CACHED = "Cached characters"
+TAB_FIND = "Find objects"
+TAB_ADVANCED = "Advanced browser (experimental)"
+TAB_JSON = "Stations / weather / events (experimental)"
+SUBTAB_ORDER = (TAB_SETTINGS, TAB_OWNERSHIP, TAB_CONTAINERS, TAB_BOSSES, TAB_TAGS, TAB_LODESTONES,
+                TAB_CACHED, TAB_FIND, TAB_ADVANCED, TAB_JSON)
 TEMPLE_ID = "5E74232B4126EDE0BAEFF9856FFD03C6"   # starting stone (lodestones.json)
 SPUD_CACHE_DIR = dw_spud.SPUD_CACHE_DIR
 
@@ -161,7 +176,7 @@ class WorldTab(ttk.Frame):
 
         # Defeated bosses
         f = ttk.Frame(nb, padding=6)
-        nb.add(f, text="Defeated bosses")
+        nb.add(f, text=TAB_BOSSES)
         self.boss_list = tk.Listbox(f, height=8, exportselection=False)
         self.boss_list.pack(fill="both", expand=True)
         b = ttk.Frame(f)
@@ -175,7 +190,7 @@ class WorldTab(ttk.Frame):
 
         # Progress tags
         f = ttk.Frame(nb, padding=6)
-        nb.add(f, text="Progress tags")
+        nb.add(f, text=TAB_TAGS)
         self.tag_tree = self._tree(f, ("tag", "int", "float", "raw"),
                                    ("Tag (TaggedWorldProgressValues)", "As int32", "As float", "Raw bytes"),
                                    (380, 90, 120, 100))
@@ -189,7 +204,7 @@ class WorldTab(ttk.Frame):
 
         # Lodestones
         f = ttk.Frame(nb, padding=6)
-        nb.add(f, text="Lodestones (experimental)")
+        nb.add(f, text=TAB_LODESTONES)
         ttk.Label(f, text=LODE_NOTE, wraplength=980, justify="left").pack(fill="x", pady=(0, 4))
         self.lode_tree = self._tree(f, ("name", "area", "kind", "active", "note"),
                                     ("Lodestone", "Area", "Kind", "Active", "Note"),
@@ -210,7 +225,7 @@ class WorldTab(ttk.Frame):
 
         # Ownership (read-only view + experimental local copy)
         f = ttk.Frame(nb, padding=6)
-        nb.add(f, text="Ownership")
+        nb.add(f, text=TAB_OWNERSHIP)
         ttk.Label(f, text=OWNER_NOTE, wraplength=980, justify="left").pack(fill="x", pady=(0, 4))
         self.owner_text = tk.Text(f, height=11, wrap="word")
         self.owner_text.pack(fill="x")
@@ -231,11 +246,11 @@ class WorldTab(ttk.Frame):
             self.containers = ContainersFrame(nb, self.ctx)
         except Exception as e:   # fail soft: the rest of the World tab still works
             self.containers = ttk.Label(nb, text="The Containers view could not be loaded: %s" % e)
-        nb.add(self.containers, text="Containers")
+        nb.add(self.containers, text=TAB_CONTAINERS)
 
         # Cached characters
         f = ttk.Frame(nb, padding=6)
-        nb.add(f, text="Cached characters")
+        nb.add(f, text=TAB_CACHED)
         top = ttk.Frame(f)
         top.pack(fill="both", expand=True)
         self.char_tree = self._tree(top, ("name", "guid", "size"), ("Name", "Character GUID", "State size"),
@@ -247,7 +262,7 @@ class WorldTab(ttk.Frame):
 
         # Object finder (diagnostics)
         f = ttk.Frame(nb, padding=6)
-        nb.add(f, text="Find objects")
+        nb.add(f, text=TAB_FIND)
         b = ttk.Frame(f)
         b.pack(fill="x")
         ttk.Label(b, text="Class contains:").pack(side="left")
@@ -264,12 +279,18 @@ class WorldTab(ttk.Frame):
 
         # World settings (name, password, crossplay, clock, difficulty): its own module.
         self.settings_panel = WorldSettingsPanel(nb, self.ctx)
-        nb.add(self.settings_panel, text="Settings (experimental)")
+        nb.add(self.settings_panel, text=TAB_SETTINGS)
         # Advanced views (read-only unless Options > Enable experimental world edits is on)
         self.advanced = AdvancedBrowser(nb, self.ctx)
-        nb.add(self.advanced, text="Advanced browser")
+        nb.add(self.advanced, text=TAB_ADVANCED)
         self.json_view = EmbeddedJsonView(nb, self.ctx)
-        nb.add(self.json_view, text="Stations / weather / events")
+        nb.add(self.json_view, text=TAB_JSON)
+
+        # Display order (the widgets above are built in dependency order).
+        by_text = {nb.tab(t, "text"): t for t in nb.tabs()}
+        for pos, text in enumerate(t for t in SUBTAB_ORDER if t in by_text):
+            nb.insert(pos, by_text[text])
+        nb.select(0)
 
         self._update_buttons()
 
@@ -737,8 +758,9 @@ class WorldTab(ttk.Frame):
                 "EXPERIMENTAL and untested in game. It was designed without a real dedicated-server world "
                 "to compare against. The original world is not changed. The new world gets a new world "
                 "GUID, so both can sit side by side. If chests or beds don't work for you in the copy, "
-                "delete it and keep using the original.%s\n\nClose the game first; if the copy doesn't "
-                "show up correctly, delete Saved\\SpudCache\\* with the game closed."
+                "delete it and keep using the original.%s\n\nClose the game first. If the copy doesn't "
+                "show up correctly, a stale Saved\\SpudCache may be hiding it: saving a world edit offers to "
+                "move the cache into the editor's backups folder (it is never deleted)."
                 % (dest, player_id, cname, guid,
                    ", taking over the objects of %s" % previous_owner if previous_owner else "", damage),
                 icon="warning", default=messagebox.NO, parent=self):

@@ -79,11 +79,14 @@ def _drive_is_fixed(path):
         return False
 
 
-def _candidate_folders(steam_roots=None, log_dir=None, drives=None):
+def _candidate_folders(steam_roots=None, log_dir=None, drives=None, is_local=_drive_is_fixed):
+    """Candidate install folders. is_local filters every Steam root and library, the log folder,
+    log-derived roots and drives BEFORE they are touched, so the automatic check never accesses
+    network or removable drives."""
     from .gamedata import install
-    for fn in (lambda: install.steam_candidates(steam_roots),
-               lambda: install.log_candidates(log_dir),
-               lambda: install.common_candidates(drives)):
+    for fn in (lambda: install.steam_candidates(steam_roots, path_filter=is_local),
+               lambda: install.log_candidates(log_dir, path_filter=is_local),
+               lambda: install.common_candidates(drives, path_filter=is_local)):
         try:
             folders = fn()
         except Exception:
@@ -98,7 +101,7 @@ def detect_installed_game_version(is_local=None, **search):
     is_local = is_local or _drive_is_fixed
     try:
         from .gamedata import game, install
-        for folder in _candidate_folders(**search):
+        for folder in _candidate_folders(is_local=is_local, **search):
             try:
                 if not is_local(folder):
                     continue      # never reach out to network or removable drives

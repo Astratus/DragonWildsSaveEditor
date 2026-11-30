@@ -394,6 +394,17 @@ class BrowserGuiTests(unittest.TestCase):
         self.asked.append((msg, kw))
         return self.answers.pop(0) if self.answers else True
 
+    def test_non_edit_events_keep_the_tree(self):
+        # "Allow saving anyway" and a new file written elsewhere don't collapse the tree.
+        with mock.patch.object(self.view, "rebuild") as rebuild, \
+                mock.patch.object(self.view, "refresh_values") as values:
+            for event in ("edit", "readonly", "created"):
+                self.ctx.refresh_world(event)
+            self.assertEqual(values.call_count, 3)
+            rebuild.assert_not_called()
+            self.ctx.refresh_world("reload")
+            rebuild.assert_called_once()
+
     def test_flag_default_off(self):
         self.assertIsInstance(self.ctx.experimental_enabled, tk.BooleanVar)
         self.assertFalse(self.ctx.experimental_enabled.get())
@@ -562,7 +573,8 @@ class ExperimentalToggleTests(unittest.TestCase):
         app = App(self.tk)
         var = app.ctx.experimental_enabled
         self.assertFalse(var.get())
-        self.assertIn("Advanced browser", [app.tabs["World"].nb.tab(t, "text") for t in app.tabs["World"].nb.tabs()])
+        self.assertIn("Advanced browser (experimental)",
+                      [app.tabs["World"].nb.tab(t, "text") for t in app.tabs["World"].nb.tabs()])
         asked = []
         with mock.patch.object(messagebox, "askyesno", side_effect=lambda t, m, **k: asked.append((m, k)) or False):
             var.set(True)

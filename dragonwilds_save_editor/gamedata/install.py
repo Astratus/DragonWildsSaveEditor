@@ -83,11 +83,22 @@ def parse_library_folders(text):
     return out
 
 
-def steam_candidates(steam_roots=None):
-    """Game folders in Steam libraries."""
+def _allowed(path, path_filter):
+    """path_filter(path) decides before any filesystem access; a filter that raises refuses."""
+    if path_filter is None:
+        return True
+    try:
+        return bool(path_filter(path))
+    except Exception:
+        return False
+
+
+def steam_candidates(steam_roots=None, path_filter=None):
+    """Game folders in Steam libraries. path_filter (optional) is asked about every Steam root and
+    library path BEFORE it is touched (isdir/open/glob); paths it rejects are skipped unseen."""
     libraries = []
     for root in steam_roots if steam_roots is not None else _steam_roots():
-        if not os.path.isdir(root):
+        if not _allowed(root, path_filter) or not os.path.isdir(root):
             continue
         libraries.append(root)
         vdf = os.path.join(root, "steamapps", "libraryfolders.vdf")
@@ -98,6 +109,8 @@ def steam_candidates(steam_roots=None):
             pass
     out = []
     for lib in libraries:
+        if not _allowed(lib, path_filter):
+            continue
         out.extend(sorted(glob.glob(os.path.join(glob.escape(lib), "steamapps", "common", NAME_PATTERN))))
     return out
 
@@ -108,8 +121,11 @@ def default_log_dir():
     return os.path.join(paths.game_saved_dir(), "Logs")
 
 
-def log_candidates(log_dir=None):
-    """Install roots recorded in the game's own logs, newest log first."""
+def log_candidates(log_dir=None, path_filter=None):
+    """Install roots recorded in the game's own logs, newest log first. With path_filter, the log
+    folder must pass it before it is read, and only roots that pass it are returned."""
+    if not _allowed(log_dir or default_log_dir(), path_filter):
+        return []
     logs = glob.glob(os.path.join(glob.escape(log_dir or default_log_dir()), "*.log"))
     logs.sort(key=lambda p: os.path.getmtime(p), reverse=True)
     out = []
@@ -121,7 +137,7 @@ def log_candidates(log_dir=None):
             continue
         for m in _LOG_PATH_RE.finditer(text):
             root = os.path.normpath(m.group(1))
-            if root not in out:
+            if root not in out and _allowed(root, path_filter):
                 out.append(root)
     return out
 
@@ -153,9 +169,11 @@ COMMON_PARENTS = ("", "Games", "Program Files", "Program Files (x86)",
                   os.path.join("Program Files", "Jagex Launcher", "Games"))
 
 
-def common_candidates(drives=None):
+def common_candidates(drives=None, path_filter=None):
     out = []
     for d in drives if drives is not None else _fixed_drives():
+        if not _allowed(d, path_filter):
+            continue
         for parent in COMMON_PARENTS:
             base = os.path.join(d, parent)
             if os.path.isdir(base):

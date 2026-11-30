@@ -372,6 +372,20 @@ class ContainersGuiTests(unittest.TestCase):
         self.asked.append(msg)
         return self.answer
 
+    def test_non_edit_events_keep_the_add_dialog(self):
+        app = self.A.App(self.root)
+        self.assertTrue(app.open_world_path(self.path))
+        frame = app.tabs["World"].containers
+        dialog = mock.Mock()
+        for event in ("edit", "readonly", "created"):
+            frame._dialog = dialog
+            app.ctx.refresh_world(event)
+            dialog.destroy.assert_not_called()
+        frame._dialog = dialog
+        app.ctx.refresh_world("reload")
+        dialog.destroy.assert_called_once()
+        frame._dialog = None
+
     def test_view_gate_and_edit(self):
         app = self.A.App(self.root)
         self.assertTrue(app.open_world_path(self.path))

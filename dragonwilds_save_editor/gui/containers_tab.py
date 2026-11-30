@@ -26,6 +26,13 @@ def _hidden_kind(item):
     return bool(item.get("retired") or item.get("placeholder_name") or item.get("derived_name"))
 
 
+def _view_kept(ctx):
+    """True after an edit, an "allow saving anyway" or a new file written elsewhere: the same
+    world is still in memory, so open dialogs stay open."""
+    kept = getattr(ctx, "world_view_kept", None)
+    return kept() if kept is not None else getattr(ctx, "world_event", None) == "edit"
+
+
 class ContainersFrame(ttk.Frame):
     def __init__(self, master, ctx):
         super().__init__(master, padding=6)
@@ -121,7 +128,7 @@ class ContainersFrame(ttk.Frame):
 
     def refresh(self):
         """Re-read the containers from ctx.world (after load, save, revert or any edit)."""
-        if self._dialog is not None and self.ctx.world_event != "edit":
+        if self._dialog is not None and not _view_kept(self.ctx):
             self._dialog.destroy()      # the world it was opened for is gone
         keep = self.selected_container()
         keep_key = keep.key if keep is not None else None

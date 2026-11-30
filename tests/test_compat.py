@@ -92,6 +92,23 @@ class VersionLogicTests(unittest.TestCase):
         self.assertEqual(compat.character_problems(root), [])               # session detection is off
 
 
+class CloseTests(unittest.TestCase):
+    def test_close_clears_save_problems(self):
+        # Deleting the open character (Characters dialog) closes it: no stale read-only banner.
+        from dragonwilds_save_editor.gui import context as C
+        ctx = C.AppContext(None)
+        ctx.game = H.game_data()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "old.json")
+            shutil.copyfile(H.SAMPLE_V83, path)
+            ctx.load(path)
+            self.assertTrue(ctx.save_problems)
+            self.assertTrue(ctx.save_read_only)
+            ctx.close()
+        self.assertEqual(ctx.save_problems, [])
+        self.assertFalse(ctx.save_read_only)
+
+
 class DetectionTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -142,6 +159,52 @@ class DetectionTests(unittest.TestCase):
         self.assertFalse(compat._drive_is_fixed("//server/share/Dragonwilds"))
         if os.name == "nt":
             self.assertTrue(compat._drive_is_fixed(self.tmp))
+
+    def test_network_and_removable_libraries_are_never_touched(self):
+        # A Steam root whose libraryfolders.vdf lists a UNC share, a mapped network drive and a
+        # USB drive: none of them may reach isdir/glob/listdir/open in the automatic check.
+        import builtins
+        import glob as glob_mod
+        steam = os.path.join(self.tmp, "Steam")
+        os.makedirs(os.path.join(steam, "steamapps"))
+        with open(os.path.join(steam, "steamapps", "libraryfolders.vdf"), "w", encoding="utf-8") as f:
+            f.write('"libraryfolders"\n{\n'
+                    '\t"0"\n\t{\n\t\t"path"\t\t"\\\\\\\\server\\\\share\\\\SteamLibrary"\n\t}\n'
+                    '\t"1"\n\t{\n\t\t"path"\t\t"Z:\\\\SteamLibrary"\n\t}\n'
+                    '\t"2"\n\t{\n\t\t"path"\t\t"E:\\\\SteamLibrary"\n\t}\n}\n')
+        from dragonwilds_save_editor.gamedata import install
+        with open(os.path.join(steam, "steamapps", "libraryfolders.vdf"), encoding="utf-8") as f:
+            self.assertEqual(len(install.parse_library_folders(f.read())), 3)    # the stub parses
+        logs = os.path.join(self.tmp, "Logs")
+        os.makedirs(logs)
+        with open(os.path.join(logs, "game.log"), "w", encoding="utf-8") as f:
+            f.write("Loaded Z:/Games/Dragonwilds/RSDragonwilds/Binaries/Win64/x.exe\n"
+                    "Loaded //server/share/Dragonwilds/RSDragonwilds/Content/Paks\n")
+        bad = ("\\\\", "//", "Z:", "E:")
+
+        def is_local(p):   # Z: and E: stand for a mapped network drive and a USB stick
+            return compat._drive_is_fixed(p) and not str(p).upper().startswith(("Z:", "E:"))
+        touched = []
+
+        def spy(fn):
+            def wrapper(p, *a, **k):
+                touched.append(str(p))
+                return fn(p, *a, **k)
+            return wrapper
+        real_open = builtins.open
+        with mock.patch.object(os.path, "isdir", spy(os.path.isdir)), \
+                mock.patch.object(os.path, "isfile", spy(os.path.isfile)), \
+                mock.patch.object(os, "listdir", spy(os.listdir)), \
+                mock.patch.object(glob_mod, "glob", spy(glob_mod.glob)), \
+                mock.patch.object(builtins, "open", spy(real_open)):
+            found = compat.detect_installed_game_version(
+                is_local=is_local, steam_roots=[steam, "\\\\server\\Steam", "Z:\\Steam"],
+                log_dir=logs, drives=["Z:\\", "\\\\server\\share\\", self.tmp])
+        self.assertIsNone(found)
+        self.assertTrue(any(t.startswith(steam) for t in touched))     # the local root was searched
+        offending = [t for t in touched if t.replace("\\\\?\\", "").upper().startswith(bad)
+                     or "SERVER" in t.upper() or t.upper().startswith(("Z:", "E:"))]
+        self.assertEqual(offending, [])
 
     def test_cached_per_session(self):
         with mock.patch.object(compat, "_installed", compat._UNSET), \

@@ -553,6 +553,19 @@ class CliTests(_CharsCase):
         self.assertEqual(rc, 0)
         self.assertEqual(len(self.files()), 2)
 
+    def test_global_flags_before_chars(self):
+        # dwsave --force-unsupported chars ...: the global flags go to the chars command line.
+        out, err = io.StringIO(), io.StringIO()
+        v83 = os.path.join(self.dir, "old.json")
+        shutil.copyfile(H.SAMPLE_V83, v83)
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = dw_save.main(["--force-unsupported", "chars", "import", v83, "--dir", self.chars])
+        self.assertEqual(rc, 0, err.getvalue())
+        self.assertEqual(len(self.files()), 2)
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = dw_save.main(["--force", "--force-unsupported", "characters", "list", "--dir", self.chars])
+        self.assertEqual(rc, 0, err.getvalue())
+
     def test_resolve_prefers_folder_and_refuses_outside(self):
         cwd = os.path.join(self.dir, "cwd")
         os.makedirs(cwd)
@@ -697,6 +710,7 @@ class DialogTests(_CharsCase):
         self.assertTrue(os.path.isfile(r.path))
         problem = C.compat.save_version_problem(self.load(v83).root)
         self.assertEqual(self.ctx.acknowledged_problems, {problem}, "exactly that problem is acknowledged")
+        self.assertEqual(self.ctx.world_event, "readonly", "the world row and World tab are refreshed")
         # The same problem is not asked again this session...
         self.dlg.select_path(r.path)
         with mock.patch.object(messagebox, "askyesno", side_effect=AssertionError("asked")):
