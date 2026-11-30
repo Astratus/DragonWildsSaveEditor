@@ -238,9 +238,9 @@ class EditTests(unittest.TestCase):
         self.assertFalse(odd.dirty)
 
     def test_clock_keeps_day(self):
-        w = world(stored_time=1440.0 * 266 + 1065.8)
+        w = world(stored_time=1440.0 * 3 + 1065.8)
         s = WS.WorldSettings(w)
-        self.assertEqual(s.clock(), (266, 17, 45))
+        self.assertEqual(s.clock(), (3, 17, 45))
         with self.assertRaises(WS.SettingsError):
             s.set_clock(6, 30)                                   # backwards: refused
         with self.assertRaises(WS.SettingsError):
@@ -249,8 +249,8 @@ class EditTests(unittest.TestCase):
         self.assertTrue(s.set_clock(17, 45))                    # unchanged: warnings, no edit
         self.assertFalse(w.dirty)
         s.set_clock(20, 15)
-        self.assertEqual(WS.WorldSettings(reparse(w)).clock(), (266, 20, 15))
-        self.assertEqual(WS.WorldSettings(w).stored_time(), 1440.0 * 266 + 1215)
+        self.assertEqual(WS.WorldSettings(reparse(w)).clock(), (3, 20, 15))
+        self.assertEqual(WS.WorldSettings(w).stored_time(), 1440.0 * 3 + 1215)
         for h, m in ((24, 0), (-1, 0), (0, 60), (21.5, 0), (True, 0)):
             with self.assertRaises(WS.SettingsError):
                 s.set_clock(h, m)
