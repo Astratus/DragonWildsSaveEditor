@@ -535,13 +535,14 @@ class WorldTab(ttk.Frame):
     # ---- writing --------------------------------------------------------------------------
     def save_world(self, confirm=True, clear_cache=None):
         """Save the focused world. clear_cache: True/False skips the SpudCache question
-        (None: ask when confirm and the cache has files, default Yes; without confirm, keep it)."""
+        (None: ask when confirm, the world is live and the cache has files, default No; without
+        confirm, keep it). A world outside the game's SaveGames folder never clears it."""
         w = self.world
         if w is None or not w.dirty:
             return None
         if getattr(self.ctx, "world_read_only", False):
             messagebox.showwarning(TITLE, "This world is open read-only, so nothing was written.\n\n%s\n\n"
-                                   "To save anyway, use \"I understand, allow editing anyway\" in the red "
+                                   "To save anyway, use \"Allow saving anyway...\" in the red "
                                    "banner." % "\n\n".join(self.ctx.world_problems), parent=self)
             return None
         if confirm and not messagebox.askyesno(
@@ -558,12 +559,14 @@ class WorldTab(ttk.Frame):
                     parent=self):
                 return None
             force = True
-        cache = spud_cache_files(self.spud_dir)
+        # Only a live world (in the game's SaveGames) may touch the game's SpudCache.
+        live = getattr(self.ctx, "world_is_live", False)
+        cache = spud_cache_files(self.spud_dir) if live else []
         if clear_cache is None:
             clear_cache = bool(cache) and confirm and not force and messagebox.askyesno(
-                TITLE, spud_cache_question(cache), icon="question", default=messagebox.YES, parent=self)
+                TITLE, spud_cache_question(cache), icon="question", default=messagebox.NO, parent=self)
         try:   # reloads ctx.world; listeners redraw
-            result = self.ctx.write_world(force=force, clear_spud_cache=bool(clear_cache),
+            result = self.ctx.write_world(force=force, clear_spud_cache=bool(clear_cache) and live,
                                           spud_cache_dir=self.spud_dir)
         except Exception as e:
             messagebox.showerror(TITLE, "Saving the world failed; the file was not replaced.\n\n%s" % e,

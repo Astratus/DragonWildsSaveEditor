@@ -625,8 +625,7 @@ def cmd_info(s, a):
         print("Playtime  : %s (in-game sim), %s (wall clock)" % (
             _fmt_seconds(ch["Playtime_sim"]), _fmt_seconds(ch.get("Playtime_wall", 0))))
     print("Worlds    : %d" % len(meta.get("worlds_playtime", {})))
-    problem = compat.save_version_problem(r)
-    if problem:
+    for problem in compat.character_problems(r):    # save Version and installed game build
         print("WARNING   : %s" % problem)
 
 

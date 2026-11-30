@@ -23,8 +23,10 @@ Version guard (read-only mode)
 On load, ``ctx.save_problems`` / ``ctx.world_problems`` get compat's reasons why the file or the
 installed game is not what the editor was made for. While there are reasons,
 ``ctx.save_read_only`` / ``ctx.world_read_only`` are True and ``write()`` / ``write_world()``
-refuse, until the user chooses "allow editing anyway" (``ctx.allow_unsupported_editing()``,
-this session only). Restoring a backup stays possible.
+refuse, until the user chooses "allow saving anyway" (``ctx.allow_unsupported_editing()``).
+That acknowledges exactly the problems shown at the time (``ctx.acknowledged_problems``, this
+session only): a file opened later with a different problem is read-only again. Restoring a
+backup stays possible.
 """
 
 import os
@@ -96,13 +98,14 @@ def is_live_world(path, folder=None):
 
 
 def spud_cache_question(names):
-    """The question asked before a world save when Saved\\SpudCache has files (default: Yes)."""
+    """The question asked before saving a live world when Saved\\SpudCache has files (default: No)."""
     shown = ", ".join(names[:5]) + (", ..." if len(names) > 5 else "")
     return ("Saved\\SpudCache holds %d item(s) (%s). This is the game's working copy of a loaded "
             "world. A stale copy may hide this edit when the game next loads the world.\n\n"
-            "Clear it now? (Recommended.) The items are MOVED into this save's snapshot folder "
+            "Clear it now? The items are MOVED into this save's snapshot folder "
             "(pre-world-edit_*\\SpudCache), not deleted, so you can put them back. Nothing is "
-            "moved while the game is running." % (len(names), shown))
+            "moved while the game is running. Whether clearing it is needed has not been tested "
+            "in game." % (len(names), shown))
 
 
 def _same_path(a, b):
@@ -127,10 +130,11 @@ class AppContext:
         self.world_folder = dw_spud.WORLD_SAVE_DIR   # read at startup (tests patch it)
         self.spud_cache_dir = dw_spud.SPUD_CACHE_DIR  # likewise; the game's Saved\SpudCache
         # Version guard (compat): reasons the open character / focused world is read-only, and
-        # the per-session "allow editing anyway" override (never stored).
+        # the problems the user acknowledged with "allow saving anyway" (this session only,
+        # never stored; see allow_unsupported_editing()).
         self.save_problems = []
         self.world_problems = []
-        self.allow_unsupported = False
+        self.acknowledged_problems = set()
         self.world_event = None          # last world event: load/reload/save/restore/edit/close
         self._world_notes = []           # mark_world_dirty messages for the focused world
         self._world_listeners = []
@@ -166,19 +170,39 @@ class AppContext:
         return self.save.path if self.save else None
 
     # ---- version guard --------------------------------------------------------
+    def _unacknowledged(self, problems):
+        return [p for p in problems if p not in self.acknowledged_problems]
+
     @property
     def save_read_only(self):
-        """True if the open character must not be saved (unsupported version; no override)."""
-        return self.save is not None and bool(self.save_problems) and not self.allow_unsupported
+        """True if the open character must not be saved: it has a version problem the user has
+        not acknowledged this session."""
+        return self.save is not None and bool(self._unacknowledged(self.save_problems))
 
     @property
     def world_read_only(self):
-        return self.world is not None and bool(self.world_problems) and not self.allow_unsupported
+        return self.world is not None and bool(self._unacknowledged(self.world_problems))
+
+    @property
+    def allow_unsupported(self):
+        """True if the open files have version problems and the user acknowledged all of them."""
+        problems = list(self.save_problems) + list(self.world_problems)
+        return bool(problems) and not self._unacknowledged(problems)
+
+    @allow_unsupported.setter
+    def allow_unsupported(self, value):
+        if value:
+            self.acknowledged_problems.update(self.save_problems)
+            self.acknowledged_problems.update(self.world_problems)
+        else:
+            self.acknowledged_problems.clear()
 
     def allow_unsupported_editing(self):
-        """The user's explicit "I understand, allow editing anyway", for this session only."""
+        """The user's explicit "Allow saving anyway", for this session only. It
+        covers exactly the problems shown now: a file opened later with a different problem is
+        read-only again and needs a new confirmation."""
         self.allow_unsupported = True
-        self.status("Editing allowed for this session despite the version warning.")
+        self.status("Saving allowed for this session despite the version warning.")
         self.refresh_all()
         self.refresh_world("readonly")
 
@@ -207,7 +231,7 @@ class AppContext:
                 raise RuntimeError("Dragonwilds appears to be running. Close it first.")
             # Raises (and nothing is written) if the snapshot cannot be made and verified.
             snapshot = dw_save.snapshot_game_saves("pre-quest")
-        backup = self.save.save(force=force, allow_unsupported=self.allow_unsupported)
+        backup = self.save.save(force=force, allow_unsupported=bool(self.save_problems))
         # Re-read so the in-memory copy matches the disk exactly.
         self.load(self.save.path)
         msg = "Saved. Backup: %s" % os.path.basename(backup)
@@ -311,7 +335,8 @@ class AppContext:
         runs (unless force) and if the file changed on disk since it was opened (always), snapshots ALL character + world saves to <editor backups folder>/pre-world-edit_*,
         makes <file>.<stamp>.pyedit.bak, verifies and replaces. clear_spud_cache=True then moves
         the contents of Saved\\SpudCache (or spud_cache_dir) into that snapshot (never deleted;
-        skipped while the game runs). Returns save()'s result dict."""
+        skipped while the game runs, and ignored unless the world is live, i.e. in the game's
+        SaveGames folder). Returns save()'s result dict."""
         if self.world is None:
             raise RuntimeError("No world save is open.")
         if not self.world.dirty:
@@ -321,9 +346,11 @@ class AppContext:
         if self.world.changed_on_disk():
             # dw_spud's force also skips this check; "force" here only means "game running".
             raise RuntimeError("The world file changed on disk since it was opened; reopen it.")
+        # The live SpudCache belongs to the game's own worlds: never touch it for a copy elsewhere.
+        clear_spud_cache = bool(clear_spud_cache) and self.world_is_live
         result = self.world.save(force=force, clear_spud_cache=clear_spud_cache,
                                  spud_cache_dir=spud_cache_dir or self.spud_cache_dir,
-                                 allow_unsupported=self.allow_unsupported)
+                                 allow_unsupported=bool(self.world_problems))
         self.load_world(self.world.path, event="save")
         msg = "World saved. Backup: %s" % os.path.basename(result["backup"])
         if result.get("snapshot"):

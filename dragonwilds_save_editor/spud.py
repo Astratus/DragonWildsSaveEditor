@@ -60,8 +60,8 @@ SPUD_CACHE_DIR = os.path.join(paths.game_saved_dir(), "SpudCache")
 
 # The (UE4, UE5) file-version pair in the level headers of the real world saves this reader was
 # written against (bytes 0a 02 00 00 f9 03 00 00, docs/research/world_save_survey.md). Level data
-# written by a NEWER engine is "unsupported": still readable, but WorldFile.save() refuses unless
-# allow_unsupported=True. Older pairs are not flagged.
+# where EITHER number is higher is "unsupported": still readable, but WorldFile.save() refuses
+# unless allow_unsupported=True. Lower numbers (worlds started on older builds) are not flagged.
 KNOWN_ENGINE_VERSION = (522, 1017)
 
 PROGRESS_MANAGER_CLASS = "/Script/Dominion.WorldProgressManager"
@@ -841,9 +841,25 @@ def _snapshot_root():
 # --------------------------------------------------------------------------
 # Saved\SpudCache: list, and move aside (never deleted)
 # --------------------------------------------------------------------------
+_REPARSE_POINT = 0x400   # FILE_ATTRIBUTE_REPARSE_POINT (symlinks, junctions, ...)
+
+
+def _is_link(path):
+    """True for a symlink, a junction or any other Windows reparse point (never followed)."""
+    if os.path.islink(path):
+        return True
+    isjunction = getattr(os.path, "isjunction", None)   # Python 3.12+
+    if isjunction is not None and isjunction(path):
+        return True
+    try:
+        return bool(getattr(os.lstat(path), "st_file_attributes", 0) & _REPARSE_POINT)
+    except OSError:
+        return False
+
+
 def spud_cache_files(folder=None):
     """Names of the files and folders directly in Saved\\SpudCache, sorted; [] if the folder is
-    missing or unreadable. Links are left out. Read-only."""
+    missing or unreadable. Links and junctions are left out. Read-only."""
     folder = folder or SPUD_CACHE_DIR
     try:
         names = os.listdir(folder)
@@ -852,7 +868,7 @@ def spud_cache_files(folder=None):
     out = []
     for n in names:
         p = os.path.join(folder, n)
-        if os.path.islink(p) or not (os.path.isfile(p) or os.path.isdir(p)):
+        if _is_link(p) or not (os.path.isfile(p) or os.path.isdir(p)):
             continue
         out.append(n)
     return sorted(out)
@@ -884,12 +900,15 @@ def _move_entry(src, dst):
     except OSError as e:
         if not _cross_device(e) or not os.path.isfile(src):
             raise
-    shutil.copy2(src, dst)
-    with open(src, "rb") as a, open(dst, "rb") as b:
-        same = a.read() == b.read()
-    if not same:
-        os.remove(dst)
-        raise OSError("the copy does not match the original")
+    try:
+        shutil.copy2(src, dst)
+        with open(src, "rb") as a, open(dst, "rb") as b:
+            if a.read() != b.read():
+                raise OSError("the copy does not match the original")
+    except BaseException:
+        if os.path.lexists(dst):     # never leave a partial copy behind
+            os.remove(dst)
+        raise
     try:
         os.remove(src)
     except OSError:
@@ -921,7 +940,6 @@ def move_spud_cache(dest=None, folder=None):
     if _game_is_running():
         result["skipped"] = "the game is running"
         return result
-    created = None
     if dest is None:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         root = _snapshot_root()
@@ -930,16 +948,19 @@ def move_spud_cache(dest=None, folder=None):
         while os.path.exists(base):
             base = os.path.join(root, "spudcache_%s-%d" % (stamp, n))
             n += 1
-        dest, created = os.path.join(base, "SpudCache"), base
+        dest = os.path.join(base, "SpudCache")
     dest = os.path.abspath(dest)
     if _real(dest) == _real(folder) or _inside(dest, folder):
         raise ValueError("the SpudCache backup folder must not be inside SpudCache")
-    if not os.path.exists(dest):
-        created = created or dest
+    created = []            # folders this call creates, innermost first
+    d = dest
+    while not os.path.exists(d) and os.path.dirname(d) != d:
+        created.append(d)
+        d = os.path.dirname(d)
     os.makedirs(dest, exist_ok=True)
     for name in names:
         src = os.path.join(folder, name)
-        if os.path.islink(src) or not _inside(src, folder):
+        if _is_link(src) or not _inside(src, folder):
             result["failed"].append((name, "not inside SpudCache (a link?)"))
             continue
         dst = os.path.join(dest, name)
@@ -954,9 +975,9 @@ def move_spud_cache(dest=None, folder=None):
         result["moved"].append(name)
     if result["moved"]:
         result["dest"] = dest
-    elif created:
-        # Remove only the folders this call created, and only while they are empty.
-        for d in (dest, os.path.dirname(dest)) if created != dest else (dest,):
+    else:
+        # Remove only the folders this call created (innermost first), and only while empty.
+        for d in created:
             try:
                 os.rmdir(d)
             except OSError:
@@ -1328,7 +1349,8 @@ class WorldFile:
 
     def unsupported_reason(self):
         """Why this world looks newer than the editor knows (one sentence), or None."""
-        newer = [v for v in self.engine_versions() if v > KNOWN_ENGINE_VERSION]
+        newer = [v for v in self.engine_versions()
+                 if v[0] > KNOWN_ENGINE_VERSION[0] or v[1] > KNOWN_ENGINE_VERSION[1]]
         if not newer:
             return None
         return ("This world save has level data from a newer game engine version (%s) than the "

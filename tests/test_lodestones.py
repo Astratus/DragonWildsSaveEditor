@@ -509,11 +509,11 @@ class GuiSmoke(unittest.TestCase):
         n_asked = len(self.asked)
         tab.btn_save.invoke()
         self.assertIn("Write these EXPERIMENTAL edits", self.asked[n_asked][0])
-        # SpudCache has a file: the tab asks (default Yes) and moves it into the snapshot.
+        # SpudCache has a file: the tab asks (default No; answered Yes here) and moves it into the snapshot.
         msg, kw = self.asked[n_asked + 1]
         self.assertIn("SpudCache", msg)
         self.assertIn("MOVED", msg)
-        self.assertEqual(kw.get("default"), self.WT.messagebox.YES)
+        self.assertEqual(kw.get("default"), self.WT.messagebox.NO)
         dw_save.snapshot_game_saves.assert_called_once_with("pre-world-edit")
         self.assertEqual(os.listdir(self.spud), [])
         self.assertTrue(os.path.isfile(os.path.join(self.snap, "SpudCache", "L_World.lvl")))

@@ -44,18 +44,29 @@ def with_version(src, dst, version):
 class VersionLogicTests(unittest.TestCase):
     def test_parse_and_compare(self):
         self.assertEqual(compat.parse_version("1.0.2.2"), (1, 0, 2, 2))
-        self.assertIsNone(compat.parse_version("1.0.x"))
+        self.assertEqual(compat.parse_version("1.0.x"), (1, 0))
+        self.assertEqual(compat.parse_version("1.0.3-hotfix"), (1, 0, 3))
+        self.assertEqual(compat.parse_version("v1.0.3"), (1, 0, 3))
+        self.assertIsNone(compat.parse_version("garbage"))
         self.assertIsNone(compat.parse_version(None))
-        self.assertFalse(compat.build_is_newer("1.0.2.2", "1.0.2.2"))
-        self.assertFalse(compat.build_is_newer("1.0.2.9", "1.0.2.2"))   # same 1.0.2.x series
-        self.assertFalse(compat.build_is_newer("1.0.1.0", "1.0.2.2"))
-        self.assertTrue(compat.build_is_newer("1.0.3.0", "1.0.2.2"))
-        self.assertTrue(compat.build_is_newer("1.1", "1.0.2.2"))
-        self.assertFalse(compat.build_is_newer(None, "1.0.2.2"))
-        self.assertFalse(compat.build_is_newer("garbage", "1.0.2.2"))
+        self.assertTrue(compat.build_is_newer("1.0.3-hotfix", "1.0.2"))
+        self.assertTrue(compat.build_is_newer("v1.0.3"))
+        self.assertFalse(compat.build_is_newer("1.0.2.7"))                 # default target: 1.0.2.x
+        self.assertFalse(compat.build_is_newer("1.0.2"))
+        self.assertFalse(compat.build_is_newer("1.0.2.2", "1.0.2"))
+        self.assertFalse(compat.build_is_newer("1.0.2.9", "1.0.2"))   # same 1.0.2.x series
+        self.assertFalse(compat.build_is_newer("1.0.1.0", "1.0.2"))
+        self.assertTrue(compat.build_is_newer("1.0.3.0", "1.0.2"))
+        self.assertTrue(compat.build_is_newer("1.1", "1.0.2"))
+        self.assertFalse(compat.build_is_newer(None, "1.0.2"))
+        self.assertFalse(compat.build_is_newer("garbage", "1.0.2"))
 
-    def test_target_is_the_bundled_data_build(self):
-        self.assertRegex(compat.target_game_version(), r"^1\.0\.2\.\d+$")
+    def test_target_is_its_own_constant(self):
+        self.assertEqual(compat.TARGET_GAME_SERIES, "1.0.2")
+        self.assertEqual(compat.target_game_version(), "1.0.2")
+        # A catalog rebuilt from a newer game does not move the target.
+        with mock.patch("dragonwilds_save_editor.catalog.bundled_status", return_value={"game_version": "1.0.3.0"}):
+            self.assertIsNotNone(compat.game_build_problem("1.0.3.0"))
 
     def test_save_versions(self):
         self.assertEqual(compat.SUPPORTED_SAVE_VERSIONS, (86,))
@@ -64,6 +75,7 @@ class VersionLogicTests(unittest.TestCase):
         self.assertIsNone(compat.save_version_problem(s86.root))
         s83 = dw_save.SaveFile(H.SAMPLE_V83, H.game_data())
         self.assertIn("Version 83", compat.save_version_problem(s83.root))
+        self.assertIn("1.0.1 and 1.0.2.x", compat.save_version_problem(s83.root))
         self.assertIn("(missing)", compat.save_version_problem({}))
         self.assertIsNotNone(compat.save_version_problem({"Version": True}))
 
@@ -96,15 +108,40 @@ class DetectionTests(unittest.TestCase):
         F.make_game(os.path.join(self.tmp, "Games", "Dragonwilds"), version="1.0.3.0")
         self.assertEqual(self.detect(), "1.0.3.0")
 
+    def damage_pak(self, root, data=b"not a pak"):
+        with open(os.path.join(root, "RSDragonwilds", "Content", "Paks", "RSDragonwilds-Windows.pak"), "wb") as f:
+            f.write(data)
+
     def test_fails_soft(self):
         from dragonwilds_save_editor.gamedata import install
-        with mock.patch.object(install, "candidates", side_effect=RuntimeError("boom")):
-            self.assertIsNone(compat.detect_installed_game_version())
+        with mock.patch.object(install, "steam_candidates", side_effect=RuntimeError("boom")):
+            self.assertIsNone(self.detect())
         # An install folder whose pak is damaged: no version, no exception.
         root, _ = F.make_game(os.path.join(self.tmp, "Games", "Dragonwilds"))
-        with open(os.path.join(root, "RSDragonwilds", "Content", "Paks", "RSDragonwilds-Windows.pak"), "wb") as f:
-            f.write(b"not a pak")
+        self.damage_pak(root)
         self.assertIsNone(self.detect())
+        with mock.patch("dragonwilds_save_editor.gamedata.game.PakFile",
+                        side_effect=__import__("struct").error("odd pak")):
+            self.assertIsNone(self.detect())
+
+    def test_odd_pak_does_not_end_the_search_and_first_hit_wins(self):
+        bad, _ = F.make_game(os.path.join(self.tmp, "Games", "Dragonwilds1"), version="1.0.9.0")
+        F.make_game(os.path.join(self.tmp, "Games", "Dragonwilds2"), version="1.0.3.0")
+        F.make_game(os.path.join(self.tmp, "Games", "Dragonwilds3"), version="1.0.4.0")
+        self.damage_pak(bad, b"\0" * 64)
+        self.assertEqual(self.detect(), "1.0.3.0")
+
+    def test_skips_non_local_folders(self):
+        F.make_game(os.path.join(self.tmp, "Games", "Dragonwilds"), version="1.0.3.0")
+        seen = []
+        found = compat.detect_installed_game_version(is_local=lambda p: seen.append(p) or False,
+                                                     steam_roots=[], log_dir=self.tmp, drives=[self.tmp])
+        self.assertIsNone(found)
+        self.assertTrue(seen)
+        self.assertFalse(compat._drive_is_fixed("\\\\server\\share\\Dragonwilds"))
+        self.assertFalse(compat._drive_is_fixed("//server/share/Dragonwilds"))
+        if os.name == "nt":
+            self.assertTrue(compat._drive_is_fixed(self.tmp))
 
     def test_cached_per_session(self):
         with mock.patch.object(compat, "_installed", compat._UNSET), \
@@ -163,6 +200,10 @@ class SaveGuardTests(H.TempSaveCase):
             self.assertEqual(rc, 2)
             self.assertIn("1.0.3.0", err)
             self.assertEqual(H.read_bytes(self.path), before)
+            rc, out, _ = self._cli(self.path, "info")
+            self.assertEqual(rc, 0)
+            self.assertIn("WARNING", out)
+            self.assertIn("1.0.3.0", out)
             rc, _, _ = self._cli(self.path, "--force-unsupported", "set-skill", "Fishing", "--level", "30")
             self.assertEqual(rc, 0)
         self.assertNotEqual(H.read_bytes(self.path), before)
@@ -210,6 +251,14 @@ class WorldGuardTests(unittest.TestCase):
     def test_older_engine_version_is_not_flagged(self):
         self.write(build_world().replace(VER, b"\x0a\x02\x00\x00\xf0\x03\x00\x00"))
         self.assertIsNone(dw_spud.WorldFile(self.path).unsupported_reason())
+
+    def test_either_number_higher_is_flagged(self):
+        # UE4 higher, UE5 lower.
+        self.write(build_world().replace(VER, b"\x0b\x02\x00\x00\xf0\x03\x00\x00"))
+        self.assertIn("523/1008", dw_spud.WorldFile(self.path).unsupported_reason())
+        # UE4 lower, UE5 higher (a lexicographic tuple comparison would miss this one).
+        self.write(build_world().replace(VER, b"\x09\x02\x00\x00\xfa\x03\x00\x00"))
+        self.assertIn("521/1018", dw_spud.WorldFile(self.path).unsupported_reason())
 
 
 try:
@@ -270,6 +319,25 @@ class GuiGuardTests(H.TempSaveCase):
         self.assertNotEqual(H.read_bytes(v83), before)
         ctx.load(self.path)                           # a supported save: no problems
         self.assertEqual(ctx.save_problems, [])
+        # The override covers only the acknowledged problem: Version 87 needs a new confirmation,
+        # the same v83 problem does not.
+        v87 = with_version(H.SAMPLE_SAVE, os.path.join(self.dir, "v87.json"), 87)
+        ctx.load(v87)
+        self.assertTrue(ctx.save_read_only)
+        self.assertFalse(ctx.allow_unsupported)
+        with self.assertRaises(RuntimeError):
+            ctx.write()
+        ctx.load(v83)
+        self.assertFalse(ctx.save_read_only)
+        # A newer installed game is a new problem too, even for the acknowledged v83 save.
+        with mock.patch.object(compat, "_installed", "1.0.3.0"):
+            ctx.load(v83)
+        self.assertTrue(ctx.save_read_only)
+        ctx.allow_unsupported_editing()
+        self.assertFalse(ctx.save_read_only)
+        self.assertTrue(ctx.allow_unsupported)
+        ctx.allow_unsupported = False                 # the setter clears every acknowledgement
+        self.assertTrue(ctx.save_read_only)
 
     def test_app_banner_disables_save_until_override(self):
         from dragonwilds_save_editor.gui.app import App
@@ -284,8 +352,8 @@ class GuiGuardTests(H.TempSaveCase):
         self.assertTrue(app.btn_save.instate(["!disabled"]))
         app.open_path(v87)
         self.assertTrue(app.ro_frame.winfo_manager())
-        self.assertIn("READ-ONLY", app.ro_var.get())
-        self.assertIn("Version 87", app.ro_var.get())
+        self.assertIn("READ-ONLY: saving the character save is turned off", app.ro_var.get())
+        self.assertIn("Character save: This character save is Version 87", app.ro_var.get())
         self.assertTrue(app.btn_save.instate(["disabled"]))
         menu, idx = app._save_menu
         self.assertEqual(str(menu.entrycget(idx, "state")), "disabled")
@@ -299,6 +367,8 @@ class GuiGuardTests(H.TempSaveCase):
         self.assertTrue(app.open_world_path(world))
         self.assertTrue(app.ctx.world_read_only)
         self.assertTrue(app.btn_world_save.instate(["disabled"]))
+        self.assertIn("the character save and the world save", app.ro_var.get())
+        self.assertIn("World save: This world save has level data", app.ro_var.get())
         app.ctx.world.remove_defeated_boss("ai_boss_imaru")
         app.ctx.mark_world_dirty("removed Imaru")
         self.assertTrue(app.tabs["World"].btn_save.instate(["disabled"]))
@@ -309,7 +379,8 @@ class GuiGuardTests(H.TempSaveCase):
         self.assertTrue(app.btn_save.instate(["disabled"]))
         self.answer = True
         self.assertTrue(app.on_allow_unsupported())
-        self.assertIn("editing allowed anyway", app.ro_var.get())
+        self.assertIn("saving allowed anyway", app.ro_var.get())
+        self.assertEqual(app.btn_allow.cget("text"), "Allow saving anyway...")
         self.assertTrue(app.btn_save.instate(["!disabled"]))
         self.assertTrue(app.btn_world_save.instate(["!disabled"]))
         self.assertTrue(app.tabs["World"].btn_save.instate(["!disabled"]))

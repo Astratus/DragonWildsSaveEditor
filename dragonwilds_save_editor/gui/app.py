@@ -181,7 +181,7 @@ class App:
         self.ro_label = tk.Label(self.ro_frame, textvariable=self.ro_var, background=RO_BG, foreground=RO_FG,
                                  justify="left", anchor="w", wraplength=780, font=("Segoe UI", 9, "bold"))
         self.ro_label.pack(side="left", fill="x", expand=True, padx=8, pady=4)
-        self.btn_allow = ttk.Button(self.ro_frame, text="I understand, allow editing anyway...",
+        self.btn_allow = ttk.Button(self.ro_frame, text="Allow saving anyway...",
                                     command=self.on_allow_unsupported)
         self.btn_allow.pack(side="right", padx=8, pady=4)
 
@@ -244,6 +244,14 @@ class App:
                 out.append(p)
         return out
 
+    def _problem_text(self):
+        """The banner's reasons: file-specific ones labelled with their file, shared ones once."""
+        sp, wp = list(self.ctx.save_problems), list(self.ctx.world_problems)
+        shared = [p for p in sp if p in wp]
+        parts = ["Character save: " + p for p in sp if p not in shared]
+        parts += ["World save: " + p for p in wp if p not in shared]
+        return " ".join(parts + shared)
+
     def update_read_only(self):
         """Show or hide the version banner and enable or disable the Save actions."""
         problems = self.version_problems()
@@ -251,12 +259,14 @@ class App:
             self.ro_var.set("")
             self.ro_frame.pack_forget()
         else:
-            if self.ctx.allow_unsupported:
-                self.ro_var.set("VERSION WARNING (editing allowed anyway for this session): " + " ".join(problems))
+            ro = [what for what, flag in (("the character save", self.ctx.save_read_only),
+                                          ("the world save", self.ctx.world_read_only)) if flag]
+            if not ro:
+                self.ro_var.set("VERSION WARNING (saving allowed anyway for this session): " + self._problem_text())
                 self.btn_allow.pack_forget()
             else:
-                self.ro_var.set("READ-ONLY: saving is turned off. " + " ".join(problems) +
-                                " You can still look around; edits stay in memory and are not written.")
+                self.ro_var.set("READ-ONLY: saving %s is turned off. %s You can still look around; edits "
+                                "stay in memory and are not written." % (" and ".join(ro), self._problem_text()))
                 self.btn_allow.pack(side="right", padx=8, pady=4)
             if not self.ro_frame.winfo_manager():
                 self.ro_frame.pack(side="top", fill="x", padx=6, pady=(0, 4), before=self.notebook)
@@ -266,9 +276,10 @@ class App:
             menu[0].entryconfigure(menu[1], state="disabled" if ro else "normal")
 
     def on_allow_unsupported(self):
-        """The banner's "I understand, allow editing anyway": per session, asks first (default No)."""
+        """The banner's "Allow saving anyway": asks first (default No). Acknowledges the problems
+        shown now, for this session; a file opened later with another problem asks again."""
         problems = self.version_problems()
-        if not problems or self.ctx.allow_unsupported:
+        if not (self.ctx.save_read_only or self.ctx.world_read_only):
             return False
         if not messagebox.askyesno(
                 APP_TITLE, "Allow saving anyway, for this session only?\n\n- %s\n\nThe editor may not "
@@ -283,7 +294,7 @@ class App:
     def _refuse_read_only(self, what, problems):
         messagebox.showwarning(
             APP_TITLE, "The %s is open read-only, so nothing was written.\n\n%s\n\nTo save anyway, use "
-            "\"I understand, allow editing anyway\" in the red banner." % (what, "\n\n".join(problems)),
+            "\"Allow saving anyway...\" in the red banner." % (what, "\n\n".join(problems)),
             parent=self.root)
 
     def update_world_row(self):
@@ -457,9 +468,10 @@ class App:
                 self.set_status("World save cancelled: the game is running.")
                 return None
             force = True
-        cache = self.ctx.spud_cache_files()
+        # Only a live world (in the game's SaveGames) may touch the game's SpudCache.
+        cache = self.ctx.spud_cache_files() if self.ctx.world_is_live else []
         clear = bool(cache) and not force and messagebox.askyesno(
-            APP_TITLE, spud_cache_question(cache), icon="question", default="yes", parent=self.root)
+            APP_TITLE, spud_cache_question(cache), icon="question", default="no", parent=self.root)
         try:
             result = self.ctx.write_world(force=force, clear_spud_cache=clear)
         except Exception as e:

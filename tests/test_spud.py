@@ -503,6 +503,57 @@ class SpudCacheTests(unittest.TestCase):
         with open(os.path.join(dest, "Other.lvl"), "rb") as f:
             self.assertEqual(f.read(), b"other")
 
+    def test_cross_drive_partial_copy_is_removed(self):
+        dest = os.path.join(self.d, "dest")
+
+        def rename(src, dst):
+            e = OSError(18, "cross-device link")
+            e.errno = S.errno.EXDEV
+            raise e
+
+        def partial_copy(src, dst):
+            with open(dst, "wb") as f:
+                f.write(b"par")
+            raise OSError(28, "No space left on device")
+        with mock.patch.object(S.os, "rename", side_effect=rename), \
+                mock.patch.object(S.shutil, "copy2", side_effect=partial_copy):
+            res = S.move_spud_cache(dest, self.cache)
+        self.assertEqual(res["moved"], [])
+        self.assertEqual([n for n, _ in res["failed"]], ["L_World.lvl", "Other.lvl", "Sub"])
+        self.assertFalse(os.path.exists(dest))              # no partial copies, folder removed
+        self.assertEqual(S.spud_cache_files(self.cache), ["L_World.lvl", "Other.lvl", "Sub"])
+
+    def test_nothing_moved_removes_all_created_parents(self):
+        dest = os.path.join(self.d, "a", "b", "SpudCache")
+        with mock.patch.object(S.os, "rename", side_effect=PermissionError(13, "in use")):
+            S.move_spud_cache(dest, self.cache)
+        self.assertFalse(os.path.exists(os.path.join(self.d, "a")))
+        self.assertTrue(os.path.isdir(self.snaps))         # pre-existing folders are kept
+        with mock.patch.object(S.os, "rename", side_effect=PermissionError(13, "in use")):
+            S.move_spud_cache(folder=self.cache)            # default dest under the backups folder
+        self.assertEqual(os.listdir(self.snaps), [])
+
+    @unittest.skipUnless(os.name == "nt", "directory junctions are a Windows feature")
+    def test_junctions_are_not_listed_or_moved(self):
+        import subprocess
+        target = os.path.join(self.d, "elsewhere")
+        os.makedirs(target)
+        with open(os.path.join(target, "keep.bin"), "wb") as f:
+            f.write(b"keep")
+        link = os.path.join(self.cache, "Junction")
+        r = subprocess.run(["cmd", "/c", "mklink", "/J", link, target], capture_output=True)
+        if r.returncode != 0 or not os.path.isdir(link):
+            self.skipTest("could not create a junction")
+        self.addCleanup(lambda: os.path.isdir(link) and os.rmdir(link))
+        self.assertTrue(S._is_link(link))
+        self.assertEqual(S.spud_cache_files(self.cache), ["L_World.lvl", "Other.lvl", "Sub"])
+        with mock.patch.object(S.os.path, "isjunction", None, create=True):   # 3.10/3.11 fallback
+            self.assertTrue(S._is_link(link))
+        res = S.move_spud_cache(os.path.join(self.d, "dest"), self.cache)
+        self.assertEqual(res["moved"], ["L_World.lvl", "Other.lvl", "Sub"])
+        self.assertTrue(os.path.isdir(link))
+        self.assertTrue(os.path.isfile(os.path.join(target, "keep.bin")))
+
     def test_world_save_moves_cache_into_snapshot(self):
         path = os.path.join(self.d, "World.sav")
         with open(path, "wb") as f:
