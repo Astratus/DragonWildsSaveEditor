@@ -83,6 +83,24 @@ python -m dragonwilds_save_editor.save "MyCharacter#1.json" selftest
 - `--allow-overstack` (on `add` and `set-count`) allows counts above the item's maximum stack.
 - `selftest` checks that loading and re-writing the file reproduces it byte for byte. Run it on a copy after any change to the writer.
 
+### Character files
+
+`dwsave chars` (module `characters.py`) manages whole character files in the game's `SaveCharacters` folder, or in `--dir FOLDER`:
+
+```powershell
+dwsave chars list                                   # name, file, modified, playtime, total level, version
+dwsave chars duplicate "SampleHero" [--name "Twin"] # copy as <Name>#<N>.json with a NEW char_guid
+dwsave chars rename "SampleHero#1.json" "Hero"      # in-file name and file name; char_guid kept
+dwsave chars delete "Hero" --yes                    # move to <backups>\deleted-character_<stamp>\
+dwsave chars export "Hero" hero.json [--overwrite]  # byte-exact copy
+dwsave chars import hero.json [--name N] [--replace | --as-copy]
+```
+
+- A character can be named by path, by file name in the folder, or by its in-game name if that is unique.
+- Every command that writes into the folder refuses while the game runs (`--force` overrides) and snapshots all saves first (`pre-duplicate`, `pre-rename`, `pre-delete`, `pre-import`). It writes through a temp file that is re-read, parsed and round-trip-checked, and never overwrites another file.
+- `import` refuses save `Version`s other than `characters.SUPPORTED_VERSIONS` (83, 86) and anything that isn't a character save. If the GUID already exists it stops (exit code 2) unless `--replace` (back up, then replace) or `--as-copy` (new GUID) is given.
+- Why duplicates get a new GUID, and the naming rules: [SCOPE.md](SCOPE.md#character-files).
+
 `search`, `add`, `set-count` and `repair` need the item catalog, which is bundled; if it can't be loaded (damaged install), the other commands still work and show unknown items as `?unknown?`.
 
 ### Item catalog
@@ -151,6 +169,7 @@ dragonwilds_save_editor/     the application package
   __init__.py                package docstring and `__version__` (the single source of the version)
   __main__.py                `python -m dragonwilds_save_editor` starts the GUI
   save.py                    character-save library and CLI (load, edit, byte-exact write, backups)
+  characters.py              character files: list, duplicate, rename, delete, export, import (`dwsave chars`)
   catalog.py                 the item / unlock-name catalog: derivation rules, self-check, build, loading
   compat.py                  version guard: supported save versions, target game build, installed-build check
   gamedata/                  read-only reader for the installed game (IoStore, zen packages, unversioned
@@ -163,7 +182,8 @@ dragonwilds_save_editor/     the application package
   paths.py                   bundled-resource, user-data and game-save paths
   gui/                       tkinter GUI, one module per tab (incl. map_tab.py), shared state
                              (context.py: the open character and the focused world) and
-                             catalog_setup.py (the optional Update item catalog dialog)
+                             catalog_setup.py (the optional Update item catalog dialog) and
+                             characters_dialog.py (the Characters dialog)
   data/                      skills, XP table, quest checkpoints and research data, map points, lodestones,
                              catalog/ (the bundled item catalog) and gamedata/schemas.json (the inferred
                              byte layouts of the game's native classes)
@@ -183,7 +203,7 @@ pyproject.toml               package metadata and the `dragonwilds-save-editor` 
 ### Design rules
 
 - **Byte-exact round trip.** The character writer reproduces the game's formatting exactly (see [save-format.md](save-format.md#file-formatting)). Any change to the writer must keep `selftest` and the round-trip tests passing.
-- **Unknown fields are never changed:** `Backup`, `HistoricCorruption`, `SaveCount`, `meta_data.char_guid`.
+- **Unknown fields are never changed:** `Backup`, `HistoricCorruption`, `SaveCount`, `meta_data.char_guid`. The one exception is a *new* file: a duplicate (or an import as a copy) gets its own fresh `char_guid`; the original is untouched.
 - **Every write is backed up and verified.** Write to a temporary file, read it back, check it, then swap it into place. Refuse to write while the game is running.
 - **Stack limits.** Counts are capped at the item's `max_stack` unless the user explicitly overrides it.
 - **No forward quest edits, no arbitrary quest steps, no world switches or events.** See [SCOPE.md](SCOPE.md#what-it-deliberately-does-not-do).

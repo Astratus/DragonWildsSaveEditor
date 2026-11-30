@@ -47,7 +47,7 @@ Pull requests are welcome, whether you wrote the code yourself or with AI. Eithe
 Ground rules for code:
 
 - Standard library only at runtime. Build and development tools are fine.
-- Keep the game's exact file formatting, and never change `Backup`, `HistoricCorruption`, `SaveCount` or `meta_data.char_guid`.
+- Keep the game's exact file formatting, and never change `Backup`, `HistoricCorruption`, `SaveCount` or `meta_data.char_guid` (a duplicated character is a new file and gets its own new GUID).
 - Back up before every write, verify after it, and refuse to write while the game is running.
 - **Never commit personal data:** no real saves, backups, snapshots, character or world names, or paths containing a user name. Test fixtures must be synthetic (see [docs/development.md](docs/development.md#tests)).
 

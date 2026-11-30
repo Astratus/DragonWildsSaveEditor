@@ -17,6 +17,7 @@ from .. import paths
 from .. import save as dw_save
 from .about import run_about_dialog
 from .catalog_setup import run_catalog_dialog
+from .characters_dialog import run_characters_dialog
 from .context import (AppContext, find_default_world, spud_cache_question, spud_cache_summary,
                       world_display_name)
 
@@ -119,6 +120,7 @@ class App:
         fm.add_command(label="Revert / Reload", command=self.on_revert)
         fm.add_separator()
         fm.add_command(label="Open containing folder", command=self.on_open_folder)
+        fm.add_command(label="Manage characters...", command=self.on_characters)
         fm.add_separator()
         fm.add_command(label="Exit", command=self.on_exit)
         menubar.add_cascade(label="File", menu=fm)
@@ -147,6 +149,7 @@ class App:
         self.btn_save.pack(side="left", padx=(4, 0))
         ttk.Button(bar, text="Revert", command=self.on_revert).pack(side="left", padx=(4, 0))
         ttk.Button(bar, text="Open folder", command=self.on_open_folder).pack(side="left", padx=(4, 0))
+        ttk.Button(bar, text="Characters...", command=self.on_characters).pack(side="left", padx=(4, 0))
         ttk.Label(bar, textvariable=self.file_var).pack(side="left", padx=(12, 0))
         self.dirty_label = ttk.Label(bar, textvariable=self.dirty_var, foreground="#b00020",
                                      font=("Segoe UI", 9, "bold"))
@@ -378,6 +381,11 @@ class App:
             os.startfile(folder)
         except Exception as e:
             messagebox.showerror(APP_TITLE, "Could not open %s:\n\n%s" % (folder, e), parent=self.root)
+
+    def on_characters(self):
+        """Character row > Characters...: list, duplicate, rename, delete, export, import."""
+        run_characters_dialog(self.root, self.ctx, open_fn=self.on_open)
+        self.update_title()
 
     # ---- world actions ------------------------------------------------------------------
     def _world_label(self, path):

@@ -219,6 +219,13 @@ class AppContext:
         if self.path:
             self.load(self.path)
 
+    def close(self):
+        """Forget the open character (its file was deleted or moved away); unsaved edits are lost."""
+        self.save = None
+        self.dirty = False
+        self.needs_full_snapshot = False
+        self.refresh_all()
+
     def write(self, force=False):
         """Write the in-memory save to disk. Always backs up first. Returns the backup path."""
         if not self.save:
