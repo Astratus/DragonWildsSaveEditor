@@ -392,6 +392,148 @@ class SyntheticSaveTests(unittest.TestCase):
         self.assertTrue(os.path.exists(a) and os.path.exists(b))
 
 
+class SpudCacheTests(unittest.TestCase):
+    """move_spud_cache() and WorldFile.save(clear_spud_cache=True), all in a temp folder."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        d = self.d = self._tmp.name
+        self.cache = os.path.join(d, "Saved", "SpudCache")
+        self.outside = os.path.join(d, "outside.txt")
+        self.snaps = os.path.join(d, "backups")
+        os.makedirs(self.cache)
+        os.makedirs(self.snaps)
+        for name, data in (("L_World.lvl", b"level"), ("Other.lvl", b"other")):
+            with open(os.path.join(self.cache, name), "wb") as f:
+                f.write(data)
+        os.makedirs(os.path.join(self.cache, "Sub"))
+        with open(os.path.join(self.cache, "Sub", "x.bin"), "wb") as f:
+            f.write(b"x")
+        with open(self.outside, "wb") as f:
+            f.write(b"keep")
+        self.running = mock.patch.object(S, "_game_is_running", return_value=False).start()
+        mock.patch.object(S, "_snapshot_root", return_value=self.snaps).start()
+        self.addCleanup(mock.patch.stopall)
+
+    def test_lists_entries(self):
+        self.assertEqual(S.spud_cache_files(self.cache), ["L_World.lvl", "Other.lvl", "Sub"])
+        self.assertEqual(S.spud_cache_files(os.path.join(self.d, "missing")), [])
+
+    def test_moves_into_dest_and_keeps_folder(self):
+        dest = os.path.join(self.d, "snap", "SpudCache")
+        res = S.move_spud_cache(dest, self.cache)
+        self.assertEqual(res["moved"], ["L_World.lvl", "Other.lvl", "Sub"])
+        self.assertEqual((res["failed"], res["skipped"], res["dest"]), ([], None, dest))
+        self.assertTrue(os.path.isdir(self.cache))
+        self.assertEqual(os.listdir(self.cache), [])
+        with open(os.path.join(dest, "L_World.lvl"), "rb") as f:
+            self.assertEqual(f.read(), b"level")
+        self.assertTrue(os.path.isfile(os.path.join(dest, "Sub", "x.bin")))
+        with open(self.outside, "rb") as f:
+            self.assertEqual(f.read(), b"keep")
+
+    def test_default_dest_is_in_backups(self):
+        res = S.move_spud_cache(folder=self.cache)
+        self.assertEqual(len(res["moved"]), 3)
+        self.assertTrue(res["dest"].startswith(self.snaps))
+        self.assertRegex(os.path.basename(os.path.dirname(res["dest"])), r"^spudcache_\d{8}-\d{6}")
+
+    def test_missing_empty_and_running(self):
+        res = S.move_spud_cache(os.path.join(self.d, "dest"), os.path.join(self.d, "nope"))
+        self.assertIn("no SpudCache", res["skipped"])
+        empty = os.path.join(self.d, "empty")
+        os.makedirs(empty)
+        self.assertIn("empty", S.move_spud_cache(os.path.join(self.d, "dest"), empty)["skipped"])
+        self.running.return_value = True
+        res = S.move_spud_cache(os.path.join(self.d, "dest"), self.cache)
+        self.assertEqual((res["skipped"], res["moved"]), ("the game is running", []))
+        self.assertEqual(S.spud_cache_files(self.cache), ["L_World.lvl", "Other.lvl", "Sub"])
+        self.assertFalse(os.path.exists(os.path.join(self.d, "dest")))
+
+    def test_refuses_dest_inside_cache(self):
+        with self.assertRaises(ValueError):
+            S.move_spud_cache(os.path.join(self.cache, "inner"), self.cache)
+        with self.assertRaises(ValueError):
+            S.move_spud_cache(self.cache, self.cache)
+        self.assertEqual(S.spud_cache_files(self.cache), ["L_World.lvl", "Other.lvl", "Sub"])
+
+    def test_locked_or_clashing_entries_stay(self):
+        dest = os.path.join(self.d, "dest")
+        os.makedirs(dest)
+        with open(os.path.join(dest, "Other.lvl"), "wb") as f:
+            f.write(b"older copy")
+        real_rename = os.rename
+
+        def rename(src, dst):
+            if os.path.basename(src) == "L_World.lvl":
+                raise PermissionError(13, "The file is in use")
+            return real_rename(src, dst)
+        with mock.patch.object(S.os, "rename", side_effect=rename):
+            res = S.move_spud_cache(dest, self.cache)
+        self.assertEqual(res["moved"], ["Sub"])
+        self.assertEqual([n for n, _ in res["failed"]], ["L_World.lvl", "Other.lvl"])
+        self.assertEqual(S.spud_cache_files(self.cache), ["L_World.lvl", "Other.lvl"])
+        with open(os.path.join(dest, "Other.lvl"), "rb") as f:
+            self.assertEqual(f.read(), b"older copy")       # never overwritten
+        self.assertIn("Left in place", S.spud_cache_summary(res))
+
+    def test_nothing_moved_removes_only_created_folder(self):
+        dest = os.path.join(self.d, "new", "SpudCache")
+        with mock.patch.object(S.os, "rename", side_effect=PermissionError(13, "in use")):
+            res = S.move_spud_cache(dest, self.cache)
+        self.assertEqual((res["moved"], res["dest"]), ([], None))
+        self.assertFalse(os.path.exists(dest))
+        self.assertEqual(len(S.spud_cache_files(self.cache)), 3)
+
+    def test_cross_drive_file_is_copied_then_removed(self):
+        dest = os.path.join(self.d, "dest")
+        real_rename = os.rename
+
+        def rename(src, dst):
+            if os.path.isfile(src):
+                e = OSError(18, "cross-device link")
+                e.errno = S.errno.EXDEV
+                raise e
+            return real_rename(src, dst)
+        with mock.patch.object(S.os, "rename", side_effect=rename):
+            res = S.move_spud_cache(dest, self.cache)
+        self.assertEqual(res["moved"], ["L_World.lvl", "Other.lvl", "Sub"])
+        self.assertEqual(os.listdir(self.cache), [])
+        with open(os.path.join(dest, "Other.lvl"), "rb") as f:
+            self.assertEqual(f.read(), b"other")
+
+    def test_world_save_moves_cache_into_snapshot(self):
+        path = os.path.join(self.d, "World.sav")
+        with open(path, "wb") as f:
+            f.write(build_world())
+        snap = os.path.join(self.snaps, "pre-world-edit_x")
+        os.makedirs(snap)
+        with mock.patch.object(S, "_snapshot_saves", return_value=snap):
+            w = S.WorldFile(path)
+            w.remove_defeated_boss("ai_boss_imaru")
+            res = w.save(clear_spud_cache=True, spud_cache_dir=self.cache)
+        self.assertTrue(res["written"])
+        self.assertEqual(res["spud_cache"]["dest"], os.path.join(snap, "SpudCache"))
+        self.assertTrue(os.path.isfile(os.path.join(snap, "SpudCache", "L_World.lvl")))
+        self.assertEqual(os.listdir(self.cache), [])
+
+    def test_world_save_keeps_cache_by_default_and_while_running(self):
+        path = os.path.join(self.d, "World.sav")
+        with open(path, "wb") as f:
+            f.write(build_world())
+        with mock.patch.object(S, "_snapshot_saves", return_value="SNAP"):
+            w = S.WorldFile(path)
+            w.remove_defeated_boss("ai_boss_imaru")
+            self.assertIsNone(w.save(spud_cache_dir=self.cache)["spud_cache"])
+            w.remove_defeated_boss("ai_boss_velgar")
+            self.running.return_value = True       # forced save while the game runs
+            res = w.save(force=True, clear_spud_cache=True, spud_cache_dir=self.cache)
+        self.assertTrue(res["written"])
+        self.assertEqual(res["spud_cache"]["skipped"], "the game is running")
+        self.assertEqual(len(S.spud_cache_files(self.cache)), 3)
+
+
 class CliTests(unittest.TestCase):
     def test_cli(self):
         with tempfile.TemporaryDirectory() as d:

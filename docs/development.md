@@ -135,6 +135,8 @@ python -m dragonwilds_save_editor.lodestones "MyWorld.sav"          # table; add
 
 World edits (removing a defeated boss, changing a progress tag, activating a fixed lodestone) are made through the GUI, in memory on a `spud.WorldFile`, and written by `WorldFile.save()`: it refuses while the game runs and if the file changed on disk, snapshots all character and world saves, backs up the `.sav`, writes a temporary file, re-parses it and then replaces the original.
 
+`WorldFile.save(clear_spud_cache=True)` then also clears `Saved\SpudCache` (the GUI asks first, default Yes) through `spud.move_spud_cache()`: it *moves* the entries directly inside that folder into `<snapshot>\SpudCache` (or `<backups>\spudcache_<stamp>\SpudCache` without a snapshot), never deletes anything, skips links and anything that resolves outside the folder, keeps the folder itself, moves nothing while the game is running (no override), and reports locked files instead of failing. A problem there never undoes the world write; it is reported in the result's `spud_cache` entry. There is no world-writing command line, so the CLI has no SpudCache option.
+
 ## Project layout
 
 ```text

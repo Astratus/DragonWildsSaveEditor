@@ -44,6 +44,7 @@ The toolbar has two rows: **Character** (open, save, revert the character save) 
 - **Close the game completely** before you edit, including any launcher or background process. The game keeps your save in memory and will overwrite your changes. The editor refuses to save while it detects the game, but don't rely on that alone.
 - **Keep your own backup.** Copy the whole `%LOCALAPPDATA%\RSDragonwilds\Saved` folder somewhere safe before your first edit (paste that path into the Explorer address bar).
 - **The editor backs up too.** Every save writes a timestamped copy of the file next to it, and quest or world edits first snapshot *all* your character and world saves. See [Restoring a backup](#restoring-a-backup).
+- **World saves and SpudCache.** The game keeps a working copy of a loaded world in `Saved\SpudCache`, and a stale copy may hide a world edit. When you save a world edit and that folder has files, the editor offers to clear it. It moves the files into the snapshot folder rather than deleting them, so this can be undone.
 - **Steam Cloud can undo your edits.** If your changes disappear when you start the game, Steam restored an older cloud copy. In Steam, right-click the game, choose **Properties > General** and turn off **Steam Cloud**, then edit again. You can turn it back on afterwards.
 - **In-game testing is still limited.** Treat quest reverts and all World edits as experimental. The current test status is in [docs/SCOPE.md](docs/SCOPE.md#tested-status).
 
@@ -92,7 +93,7 @@ The item catalog (item names, stack sizes, inventory tabs, unlock names) is incl
 **By hand**, with the game closed:
 
 - **Character backups** sit next to your save, named like `MyCharacter.json.20260101-120000.pyedit.bak`. Copy one over `MyCharacter.json`, dropping the `.20260101-120000.pyedit.bak` part of the name.
-- **Full snapshots**, made before every Main Quest or World save, are in `%LOCALAPPDATA%\DragonwildsSaveEditor\backups\`. Each `pre-quest_<date>` or `pre-world-edit_<date>` folder holds a `SaveCharacters` and a `SaveGames` folder. Copy both back into `%LOCALAPPDATA%\RSDragonwilds\Saved\`, replacing the existing files.
+- **Full snapshots**, made before every Main Quest or World save, are in `%LOCALAPPDATA%\DragonwildsSaveEditor\backups\`. Each `pre-quest_<date>` or `pre-world-edit_<date>` folder holds a `SaveCharacters` and a `SaveGames` folder. Copy both back into `%LOCALAPPDATA%\RSDragonwilds\Saved\`, replacing the existing files. A `SpudCache` folder in a `pre-world-edit_<date>` snapshot holds the game cache files the editor moved aside; copy it back too if you want the cache as it was.
 - Files ending in `.backup` or `.verbackup` are the game's own rotating copies. The editor never deletes them, but they are not a reliable backup.
 
 ## FAQ

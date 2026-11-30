@@ -36,6 +36,7 @@ Format summary (as found in the real files)
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -50,9 +51,12 @@ __all__ = [
     "FormatError", "WorldFile", "WorldObject", "Property", "WORLD_SAVE_DIR",
     "type_name", "read_fstring", "encode_fstring", "decode_string_set",
     "encode_string_set", "decode_tag_map", "encode_tag_map", "decode_tagged_props",
+    "SPUD_CACHE_DIR", "spud_cache_files", "move_spud_cache", "spud_cache_summary",
 ]
 
 WORLD_SAVE_DIR = os.path.join(paths.game_saved_dir(), "SaveGames")
+# The game's working copy of the loaded world (e.g. L_World.lvl). A stale copy may shadow an edit.
+SPUD_CACHE_DIR = os.path.join(paths.game_saved_dir(), "SpudCache")
 
 PROGRESS_MANAGER_CLASS = "/Script/Dominion.WorldProgressManager"
 CACHED_CHARACTERS_CLASS = "/Script/Dominion.CachedCharacterStates"
@@ -821,6 +825,136 @@ def _snapshot_saves(label):
     return _dw_save().snapshot_game_saves(label)
 
 
+def _snapshot_root():
+    return _dw_save().snapshot_root()
+
+
+# --------------------------------------------------------------------------
+# Saved\SpudCache: list, and move aside (never deleted)
+# --------------------------------------------------------------------------
+def spud_cache_files(folder=None):
+    """Names of the files and folders directly in Saved\\SpudCache, sorted; [] if the folder is
+    missing or unreadable. Links are left out. Read-only."""
+    folder = folder or SPUD_CACHE_DIR
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    out = []
+    for n in names:
+        p = os.path.join(folder, n)
+        if os.path.islink(p) or not (os.path.isfile(p) or os.path.isdir(p)):
+            continue
+        out.append(n)
+    return sorted(out)
+
+
+def _real(path):
+    return os.path.normcase(os.path.realpath(path))
+
+
+def _inside(path, folder):
+    """True if path is strictly inside folder (both resolved, so links and junctions are followed)."""
+    path, folder = _real(path), _real(folder)
+    try:
+        return path != folder and os.path.commonpath([path, folder]) == folder
+    except ValueError:    # different drives
+        return False
+
+
+def _cross_device(e):
+    return e.errno == errno.EXDEV or getattr(e, "winerror", None) == 17   # ERROR_NOT_SAME_DEVICE
+
+
+def _move_entry(src, dst):
+    """Move one SpudCache entry: a rename where possible. Across drives only a plain file is
+    copied, verified and then removed; a folder across drives is refused."""
+    try:
+        os.rename(src, dst)
+        return
+    except OSError as e:
+        if not _cross_device(e) or not os.path.isfile(src):
+            raise
+    shutil.copy2(src, dst)
+    with open(src, "rb") as a, open(dst, "rb") as b:
+        same = a.read() == b.read()
+    if not same:
+        os.remove(dst)
+        raise OSError("the copy does not match the original")
+    try:
+        os.remove(src)
+    except OSError:
+        os.remove(dst)      # keep exactly one copy: the original
+        raise
+
+
+def move_spud_cache(dest=None, folder=None):
+    """Clear Saved\\SpudCache reversibly: MOVE its contents into `dest` (created if needed;
+    default <editor backups folder>/spudcache_<stamp>/SpudCache). Nothing is deleted.
+
+    Only entries directly inside `folder` (default SPUD_CACHE_DIR) are moved; links and
+    anything that resolves outside it are skipped, and the SpudCache folder itself is kept.
+    Moves nothing while the game is running (there is no override). A missing or empty folder
+    is not an error. Locked or otherwise unmovable entries stay in place and are listed in
+    "failed".
+
+    Returns {"folder", "dest", "moved": [names], "failed": [(name, reason)], "skipped": reason
+    or None}; "dest" is None when nothing was moved."""
+    folder = os.path.abspath(folder or SPUD_CACHE_DIR)
+    result = {"folder": folder, "dest": None, "moved": [], "failed": [], "skipped": None}
+    if not os.path.isdir(folder):
+        result["skipped"] = "there is no SpudCache folder"
+        return result
+    names = spud_cache_files(folder)
+    if not names:
+        result["skipped"] = "SpudCache is empty"
+        return result
+    if _game_is_running():
+        result["skipped"] = "the game is running"
+        return result
+    created = None
+    if dest is None:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        root = _snapshot_root()
+        base = os.path.join(root, "spudcache_%s" % stamp)
+        n = 2
+        while os.path.exists(base):
+            base = os.path.join(root, "spudcache_%s-%d" % (stamp, n))
+            n += 1
+        dest, created = os.path.join(base, "SpudCache"), base
+    dest = os.path.abspath(dest)
+    if _real(dest) == _real(folder) or _inside(dest, folder):
+        raise ValueError("the SpudCache backup folder must not be inside SpudCache")
+    if not os.path.exists(dest):
+        created = created or dest
+    os.makedirs(dest, exist_ok=True)
+    for name in names:
+        src = os.path.join(folder, name)
+        if os.path.islink(src) or not _inside(src, folder):
+            result["failed"].append((name, "not inside SpudCache (a link?)"))
+            continue
+        dst = os.path.join(dest, name)
+        if os.path.lexists(dst):
+            result["failed"].append((name, "already exists in %s" % dest))
+            continue
+        try:
+            _move_entry(src, dst)
+        except OSError as e:
+            result["failed"].append((name, e.strerror or str(e)))
+            continue
+        result["moved"].append(name)
+    if result["moved"]:
+        result["dest"] = dest
+    elif created:
+        # Remove only the folders this call created, and only while they are empty.
+        for d in (dest, os.path.dirname(dest)) if created != dest else (dest,):
+            try:
+                os.rmdir(d)
+            except OSError:
+                break
+    return result
+
+
 # --------------------------------------------------------------------------
 # WorldFile
 # --------------------------------------------------------------------------
@@ -1179,7 +1313,8 @@ class WorldFile:
                 raise OSError("backup copy %s does not match the original" % dest)
         return dest
 
-    def save(self, force=False, dry_run=False, snapshot=True):
+    def save(self, force=False, dry_run=False, snapshot=True, clear_spud_cache=False,
+             spud_cache_dir=None):
         """Write pending edits back to self.path.
 
         Refuses while the game runs (unless force) or if the file changed on disk since it
@@ -1187,12 +1322,17 @@ class WorldFile:
         count, nothing but the edited property values changed, and every edit's final
         value present. Then snapshots all saves (snapshot=True), writes <file>.<stamp>.pyedit.bak,
         writes a temp file, re-reads and re-checks it, and os.replace()s it into place.
+
+        clear_spud_cache=True: after a successful write, move the contents of Saved\\SpudCache
+        (or spud_cache_dir) into <snapshot>/SpudCache with move_spud_cache() (nothing is
+        deleted; skipped while the game runs, even with force). Its result goes in
+        result["spud_cache"]; a problem there never undoes the world write.
         Returns a dict describing what was done.
         """
         if not self.path:
             raise ValueError("this WorldFile has no path")
         result = {"path": self.path, "written": False, "dry_run": dry_run, "backup": None,
-                  "snapshot": None, "edits": len(self._expect)}
+                  "snapshot": None, "edits": len(self._expect), "spud_cache": None}
         if not self.dirty:
             return result
         if not force and _game_is_running():
@@ -1228,7 +1368,28 @@ class WorldFile:
         self._load(new)
         self._disk_sha = hashlib.sha256(new).hexdigest()
         result["written"] = True
+        if clear_spud_cache:
+            snap = result["snapshot"]
+            dest = os.path.join(snap, "SpudCache") if snap and os.path.isdir(snap) else None
+            try:
+                result["spud_cache"] = move_spud_cache(dest, spud_cache_dir)
+            except Exception as e:   # the world is already written: report, don't raise
+                result["spud_cache"] = {"folder": spud_cache_dir or SPUD_CACHE_DIR, "dest": None, "moved": [],
+                                        "failed": [], "skipped": "SpudCache could not be cleared: %s" % e}
         return result
+
+
+def spud_cache_summary(res):
+    """One line describing a move_spud_cache() result (for status bars and dialogs)."""
+    if not res:
+        return ""
+    if res.get("skipped"):
+        return "SpudCache not cleared: %s." % res["skipped"]
+    text = "SpudCache: moved %d item(s) to %s." % (len(res["moved"]), res["dest"]) if res["moved"] else \
+        "SpudCache: nothing was moved."
+    if res["failed"]:
+        text += " Left in place: %s." % ", ".join("%s (%s)" % f for f in res["failed"][:5])
+    return text
 
 
 # --------------------------------------------------------------------------

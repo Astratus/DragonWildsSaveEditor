@@ -416,6 +416,8 @@ class GuiSmoke(unittest.TestCase):
         self.src_hash = _sha(GUI_SRC)
         self.char = os.path.join(d, H.SAVE_NAME)
         shutil.copyfile(H.SAMPLE_SAVE, self.char)
+        self.snap = os.path.join(d, "pre-world-edit_x")
+        os.makedirs(self.snap)
         self.asked, self.info = [], []
         from dragonwilds_save_editor.gui import world_tab as WT
         self.WT = WT
@@ -423,7 +425,7 @@ class GuiSmoke(unittest.TestCase):
             mock.patch.object(dw_spud, "WORLD_SAVE_DIR", self.worlds),
             mock.patch.object(WT, "SPUD_CACHE_DIR", self.spud),
             mock.patch.object(dw_save, "game_is_running", return_value=False),
-            mock.patch.object(dw_save, "snapshot_game_saves", return_value="SNAPSHOT"),
+            mock.patch.object(dw_save, "snapshot_game_saves", return_value=self.snap),
             mock.patch.object(WT.messagebox, "askyesno", side_effect=self._ask),
             mock.patch.object(WT.messagebox, "showinfo", side_effect=lambda t, m, **k: self.info.append(m)),
             mock.patch.object(WT.messagebox, "showerror", side_effect=lambda t, m, **k: self.info.append(m)),
@@ -504,9 +506,17 @@ class GuiSmoke(unittest.TestCase):
             expected = n0 + 1
 
         # Save through the existing world save path (snapshot mocked, game "closed").
+        n_asked = len(self.asked)
         tab.btn_save.invoke()
-        self.assertIn("Write these EXPERIMENTAL edits", self.asked[-1][0])
+        self.assertIn("Write these EXPERIMENTAL edits", self.asked[n_asked][0])
+        # SpudCache has a file: the tab asks (default Yes) and moves it into the snapshot.
+        msg, kw = self.asked[n_asked + 1]
+        self.assertIn("SpudCache", msg)
+        self.assertIn("MOVED", msg)
+        self.assertEqual(kw.get("default"), self.WT.messagebox.YES)
         dw_save.snapshot_game_saves.assert_called_once_with("pre-world-edit")
+        self.assertEqual(os.listdir(self.spud), [])
+        self.assertTrue(os.path.isfile(os.path.join(self.snap, "SpudCache", "L_World.lvl")))
         w2 = dw_spud.WorldFile(self.world)
         ents = [e["id"] for e in L.registry_entries(w2)]
         self.assertEqual(len(ents), expected)

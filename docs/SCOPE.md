@@ -88,6 +88,7 @@ Current line: 24 checkpoints, 17 very high, 4 high and 3 medium (disabled). The 
 5. **Verify after write.** Files are written to a temporary file, read back and checked, then swapped into place. World saves also refuse to save if the file changed on disk since you opened it.
 6. **Unknown fields are never touched** (`Backup`, `HistoricCorruption`, `SaveCount`, the character GUID).
 7. **Edits stay in memory until you press Save.** The app warns you about unsaved character and world edits when you close it or switch worlds.
+8. **SpudCache is moved, never deleted.** If `Saved\SpudCache` has files when you save a world edit, the editor asks whether to clear it (default Yes). Clearing *moves* the contents into that save's snapshot folder (`pre-world-edit_<stamp>\SpudCache`), so you can copy them back. Only items directly inside `SpudCache` are moved (links are skipped, and the folder itself stays). Nothing is moved while the game is running. Files the game still has locked stay in place, and the editor says which.
 
 ## Known unknowns
 
@@ -110,7 +111,7 @@ These things are not known. Contributions with evidence are welcome.
 **World save**
 - What any world edit does in game. For example, whether removing a defeated boss lets it respawn.
 - Whether progress tag values are read as integers or floats (the editor writes integers).
-- Whether a stale `Saved\SpudCache` could hide a world edit. If you edit a world, clear that folder first.
+- Whether a stale `Saved\SpudCache` could hide a world edit. The game keeps a working copy of the loaded world there (for example `L_World.lvl`). When it has files, **Save world** offers to clear it (see the [safety model](#safety-model)). Whether clearing it is needed, or has side effects, has not been tested in game.
 
 ## Tested status
 

@@ -27,6 +27,7 @@ from .. import save as dw_save
 from .. import spud as dw_spud
 
 WORLD_SAVE_DIR = dw_spud.WORLD_SAVE_DIR   # informational; functions read dw_spud's at call time
+spud_cache_summary = dw_spud.spud_cache_summary
 
 
 def list_worlds(folder=None):
@@ -85,6 +86,16 @@ def is_live_world(path, folder=None):
         os.path.normcase(os.path.abspath(folder or dw_spud.WORLD_SAVE_DIR))
 
 
+def spud_cache_question(names):
+    """The question asked before a world save when Saved\\SpudCache has files (default: Yes)."""
+    shown = ", ".join(names[:5]) + (", ..." if len(names) > 5 else "")
+    return ("Saved\\SpudCache holds %d item(s) (%s). This is the game's working copy of a loaded "
+            "world. A stale copy may hide this edit when the game next loads the world.\n\n"
+            "Clear it now? (Recommended.) The items are MOVED into this save's snapshot folder "
+            "(pre-world-edit_*\\SpudCache), not deleted, so you can put them back. Nothing is "
+            "moved while the game is running." % (len(names), shown))
+
+
 def _same_path(a, b):
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
@@ -105,6 +116,7 @@ class AppContext:
         # Focused world save (see module docstring).
         self.world = None                # dw_spud.WorldFile or None
         self.world_folder = dw_spud.WORLD_SAVE_DIR   # read at startup (tests patch it)
+        self.spud_cache_dir = dw_spud.SPUD_CACHE_DIR  # likewise; the game's Saved\SpudCache
         self.world_event = None          # last world event: load/reload/save/restore/edit/close
         self._world_notes = []           # mark_world_dirty messages for the focused world
         self._world_listeners = []
@@ -248,15 +260,21 @@ class AppContext:
             return self.load_world(self.world_path, event="reload")
         return None
 
+    def spud_cache_files(self, folder=None):
+        """Entries in Saved\\SpudCache (or folder); [] if it is missing or empty. Read-only."""
+        return dw_spud.spud_cache_files(folder or self.spud_cache_dir)
+
     def close_world(self):
         self.world = None
         self._world_notes = []
         self.refresh_world("close")
 
-    def write_world(self, force=False):
+    def write_world(self, force=False, clear_spud_cache=False, spud_cache_dir=None):
         """Write the focused world's edits via dw_spud.WorldFile.save(): refuses while the game
         runs (unless force) and if the file changed on disk since it was opened (always), snapshots ALL character + world saves to <editor backups folder>/pre-world-edit_*,
-        makes <file>.<stamp>.pyedit.bak, verifies and replaces. Returns save()'s result dict."""
+        makes <file>.<stamp>.pyedit.bak, verifies and replaces. clear_spud_cache=True then moves
+        the contents of Saved\\SpudCache (or spud_cache_dir) into that snapshot (never deleted;
+        skipped while the game runs). Returns save()'s result dict."""
         if self.world is None:
             raise RuntimeError("No world save is open.")
         if not self.world.dirty:
@@ -264,11 +282,14 @@ class AppContext:
         if self.world.changed_on_disk():
             # dw_spud's force also skips this check; "force" here only means "game running".
             raise RuntimeError("The world file changed on disk since it was opened; reopen it.")
-        result = self.world.save(force=force)
+        result = self.world.save(force=force, clear_spud_cache=clear_spud_cache,
+                                 spud_cache_dir=spud_cache_dir or self.spud_cache_dir)
         self.load_world(self.world.path, event="save")
         msg = "World saved. Backup: %s" % os.path.basename(result["backup"])
         if result.get("snapshot"):
             msg += " | Full character+world snapshot: %s" % result["snapshot"]
+        if result.get("spud_cache"):
+            msg += " | " + dw_spud.spud_cache_summary(result["spud_cache"])
         self.status(msg)
         return result
 

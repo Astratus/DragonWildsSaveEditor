@@ -17,7 +17,8 @@ from .. import paths
 from .. import save as dw_save
 from .about import run_about_dialog
 from .catalog_setup import run_catalog_dialog
-from .context import AppContext, find_default_world, world_display_name
+from .context import (AppContext, find_default_world, spud_cache_question, spud_cache_summary,
+                      world_display_name)
 
 APP_TITLE = "Dragonwilds Save Editor"
 SAVE_DIR = os.path.join(paths.game_saved_dir(), "SaveCharacters")
@@ -374,8 +375,7 @@ class App:
         if not messagebox.askyesno(
                 APP_TITLE, "Write these EXPERIMENTAL world edits to\n%s?\n\n- %s\n\nFirst, ALL character "
                 "and world saves are snapshotted to the editor's backups folder (pre-world-edit_*), and this file is backed up "
-                "as .pyedit.bak. The result is re-read and verified before it replaces the file.\n\n"
-                "Afterwards, consider deleting Saved\\SpudCache\\* so a stale cache can't shadow the edit."
+                "as .pyedit.bak. The result is re-read and verified before it replaces the file."
                 % (w.path, "\n- ".join(self.ctx.world_changes())), icon="warning", parent=self.root):
             return None
         force = False
@@ -386,8 +386,11 @@ class App:
                 self.set_status("World save cancelled: the game is running.")
                 return None
             force = True
+        cache = self.ctx.spud_cache_files()
+        clear = bool(cache) and not force and messagebox.askyesno(
+            APP_TITLE, spud_cache_question(cache), icon="question", default="yes", parent=self.root)
         try:
-            result = self.ctx.write_world(force=force)
+            result = self.ctx.write_world(force=force, clear_spud_cache=clear)
         except Exception as e:
             messagebox.showerror(APP_TITLE, "Saving the world failed; the file was not replaced.\n\n%s" % e,
                                  parent=self.root)
@@ -395,6 +398,8 @@ class App:
         msg = "World saved.\n\nBackup: %s" % os.path.basename(result["backup"])
         if result.get("snapshot"):
             msg += "\nFull snapshot: %s" % result["snapshot"]
+        if result.get("spud_cache"):
+            msg += "\n" + spud_cache_summary(result["spud_cache"])
         messagebox.showinfo(APP_TITLE, msg, parent=self.root)
         return result
 

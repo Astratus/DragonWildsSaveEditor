@@ -14,7 +14,7 @@ import os
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
-from .context import list_worlds  # noqa: F401
+from .context import list_worlds, spud_cache_question  # noqa: F401
 from .. import lodestones as dw_lodestones
 from .. import save as dw_save
 from .. import spud as dw_spud
@@ -35,16 +35,12 @@ LODE_NOTE = ("Activated = listed in this world's fast-travel registry (L_World G
              "Lodestones). Only the 4 fixed world lodestones can be activated/removed here. "
              "Player-built lodestones are shown read-only (grey): build/demolish them in game.")
 TEMPLE_ID = "5E74232B4126EDE0BAEFF9856FFD03C6"   # starting stone (lodestones.json)
-SPUD_CACHE_DIR = os.path.join(dw_save.GAME_SAVED_DIR, "SpudCache")
+SPUD_CACHE_DIR = dw_spud.SPUD_CACHE_DIR
 
 
 def spud_cache_files(folder=None):
-    """Files in Saved\\SpudCache (read-only check; this editor never deletes them)."""
-    folder = folder or SPUD_CACHE_DIR
-    try:
-        return sorted(n for n in os.listdir(folder) if os.path.isfile(os.path.join(folder, n)))
-    except OSError:
-        return []
+    """Entries in Saved\\SpudCache (read-only check; see dw_spud.spud_cache_files)."""
+    return dw_spud.spud_cache_files(folder or SPUD_CACHE_DIR)
 
 
 def _fmt_value(p, max_raw=32):
@@ -375,11 +371,10 @@ class WorldTab(ttk.Frame):
     def _lode_common_warnings(self):
         files = spud_cache_files(self.spud_dir)
         if files:
-            cache = ("The game keeps a working copy of the loaded world in Saved\\SpudCache (%d file(s) "
-                     "there now%s). This editor does not clear it. If the game is running or that cache "
-                     "is written back over the world, this edit is lost. Close the game completely "
-                     "before saving; if the change doesn't show in game, close it again and delete "
-                     "Saved\\SpudCache\\* by hand, then start the game."
+            cache = ("The game keeps a working copy of the loaded world in Saved\\SpudCache (%d item(s) "
+                     "there now%s). If the game is running or that cache is written back over the "
+                     "world, this edit is lost. Close the game completely before saving. \"Save world\" "
+                     "then offers to clear the cache by moving it into the snapshot (not deleting it)."
                      % (len(files), ", incl. L_World.lvl" if "L_World.lvl" in files else ""))
         else:
             cache = ("Saved\\SpudCache is empty. Keep the game closed until the world is saved so the "
@@ -536,15 +531,16 @@ class WorldTab(ttk.Frame):
         return old
 
     # ---- writing --------------------------------------------------------------------------
-    def save_world(self, confirm=True):
+    def save_world(self, confirm=True, clear_cache=None):
+        """Save the focused world. clear_cache: True/False skips the SpudCache question
+        (None: ask when confirm and the cache has files, default Yes; without confirm, keep it)."""
         w = self.world
         if w is None or not w.dirty:
             return None
         if confirm and not messagebox.askyesno(
                 TITLE, "Write these EXPERIMENTAL edits to\n%s?\n\n- %s\n\nFirst, ALL character and "
                 "world saves are snapshotted to the editor's backups folder (pre-world-edit_*), and this file is backed up "
-                "as .pyedit.bak. The result is re-read and verified before it replaces the file.\n\n"
-                "Afterwards, consider deleting Saved\\SpudCache\\* so a stale cache can't shadow the edit."
+                "as .pyedit.bak. The result is re-read and verified before it replaces the file."
                 % (w.path, "\n- ".join(self.ctx.world_changes())), icon="warning", parent=self):
             return None
         force = False
@@ -555,8 +551,13 @@ class WorldTab(ttk.Frame):
                     parent=self):
                 return None
             force = True
-        try:
-            result = self.ctx.write_world(force=force)   # reloads ctx.world; listeners redraw
+        cache = spud_cache_files(self.spud_dir)
+        if clear_cache is None:
+            clear_cache = bool(cache) and confirm and not force and messagebox.askyesno(
+                TITLE, spud_cache_question(cache), icon="question", default=messagebox.YES, parent=self)
+        try:   # reloads ctx.world; listeners redraw
+            result = self.ctx.write_world(force=force, clear_spud_cache=bool(clear_cache),
+                                          spud_cache_dir=self.spud_dir)
         except Exception as e:
             messagebox.showerror(TITLE, "Saving the world failed; the file was not replaced.\n\n%s" % e,
                                  parent=self)
@@ -564,6 +565,8 @@ class WorldTab(ttk.Frame):
         msg = "World saved.\n\nBackup: %s" % os.path.basename(result["backup"])
         if result.get("snapshot"):
             msg += "\nFull snapshot: %s" % result["snapshot"]
+        if result.get("spud_cache"):
+            msg += "\n" + dw_spud.spud_cache_summary(result["spud_cache"])
         self.ctx.status(msg.replace("\n\n", " | ").replace("\n", " | "))
         if confirm:
             messagebox.showinfo(TITLE, msg, parent=self)
