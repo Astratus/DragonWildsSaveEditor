@@ -343,6 +343,110 @@ def _is_slot(key):
     return key.isdigit()
 
 
+# --------------------------------------------------------------------------
+# Item entries and slot containers. Shared by the character save and by the world's
+# chest/container inventories (containers.py), which use the same JSON layout.
+# --------------------------------------------------------------------------
+
+def now_ticks():
+    """The current time as Unreal FDateTime ticks (100 ns since 0001-01-01), as a float."""
+    epoch = datetime(1, 1, 1, tzinfo=timezone.utc)
+    delta = datetime.now(timezone.utc) - epoch
+    return float((delta.days * 86400 + delta.seconds) * 10**7 + delta.microseconds * 10)
+
+
+def newest_timestamp(entries):
+    """Newest real AddedToInventoryTimestamp (FDateTime ticks, > 1e17) among item entries, else None."""
+    best = None
+    for it in entries:
+        ts = it.get("AddedToInventoryTimestamp") if isinstance(it, dict) else None
+        if isinstance(ts, (int, float)) and ts > 1e17 and (best is None or ts > best):
+            best = ts
+    return best
+
+
+def check_stack(item, n, allow_overstack=False):
+    """Raise ValueError if n is above the catalog item's max_stack (unless allow_overstack)."""
+    mx = item.get("max_stack")
+    if mx and n > mx and not allow_overstack:
+        raise ValueError("%s stacks to %d in-game; asked for %d. Pass --allow-overstack to "
+                         "write it anyway (oversized stacks may be clamped or lost)." % (item["name"], mx, n))
+
+
+def new_item_entry(item, count, timestamp):
+    """A new slot entry for a catalog item, in the game's key order: GUID, ItemData, then
+    Durability (gear, at full) or Count (omitted when 1), then AddedToInventoryTimestamp."""
+    entry = {"GUID": new_item_guid(), "ItemData": item["id"]}
+    if item.get("max_durability"):
+        entry["Durability"] = int(item["max_durability"])
+    else:
+        n = 1 if count is None else int(count)
+        if n < 1:
+            raise ValueError("Count must be >= 1")
+        if n != 1:  # the game omits Count for single items
+            entry["Count"] = n
+    entry["AddedToInventoryTimestamp"] = timestamp
+    return entry
+
+
+def set_before_timestamp(it, key, value):
+    """Set it[key]; a new key goes just before AddedToInventoryTimestamp (the game's key order)."""
+    if key in it:
+        it[key] = value
+        return
+    items = list(it.items())
+    it.clear()
+    inserted = False
+    for k, v in items:
+        if k == "AddedToInventoryTimestamp" and not inserted:
+            it[key] = value
+            inserted = True
+        it[k] = v
+    if not inserted:
+        it[key] = value
+
+
+def set_item_count(it, n, cat=None, allow_overstack=False):
+    """Change an item entry's stack count (Count is dropped at 1). cat: its catalog entry or None."""
+    if "Durability" in it and "Count" not in it:
+        raise ValueError("That item uses durability, not a count (try 'repair').")
+    if n < 1:
+        raise ValueError("Count must be >= 1 (use 'remove' to delete).")
+    if cat:
+        check_stack(cat, n, allow_overstack)
+    if n == 1:
+        it.pop("Count", None)
+    else:
+        set_before_timestamp(it, "Count", int(n))
+    return it
+
+
+def repair_entry(it, items_by_id):
+    """Set a gear entry's Durability to its catalog maximum. Returns (old, new), or None if
+    it is not gear, is unknown to the catalog or is already at full durability."""
+    if not isinstance(it, dict) or "Durability" not in it:
+        return None
+    cat = items_by_id.get(it.get("ItemData"))
+    mx = cat and cat.get("max_durability")
+    if mx and it["Durability"] != mx:
+        old = it["Durability"]
+        it["Durability"] = int(mx)
+        return old, int(mx)
+    return None
+
+
+def reorder_slots(sec, tail=("MaxSlotIndex",)):
+    """Order a slot container's keys in place: other keys first, numeric slot keys
+    ascending, then the `tail` keys that are present, in that order."""
+    keys = list(sec.keys())
+    head = [k for k in keys if not _is_slot(k) and k not in tail]
+    nums = sorted((k for k in keys if _is_slot(k)), key=int)
+    end = [k for k in tail if k in sec]
+    ordered = {k: sec[k] for k in head + nums + end}
+    sec.clear()
+    sec.update(ordered)
+
+
 class SaveFile:
     def __init__(self, path, data=None):
         self.path = path
@@ -415,34 +519,16 @@ class SaveFile:
         return sorted(((int(k), v) for k, v in sec.items() if _is_slot(k)), key=lambda kv: kv[0])
 
     def _reorder(self, sec):
-        keys = list(sec.keys())
-        head = [k for k in keys if not _is_slot(k) and k != "MaxSlotIndex"]
-        nums = sorted((k for k in keys if _is_slot(k)), key=int)
-        tail = ["MaxSlotIndex"] if "MaxSlotIndex" in sec else []
-        ordered = {k: sec[k] for k in head + nums + tail}
-        sec.clear()
-        sec.update(ordered)
+        reorder_slots(sec)
 
     def _timestamp(self):
         """Newest real AddedToInventoryTimestamp (FDateTime ticks) in the save, else now."""
-        best = None
-        for s in SECTIONS:
-            for _, it in self.slots(s):
-                ts = it.get("AddedToInventoryTimestamp") if isinstance(it, dict) else None
-                if isinstance(ts, (int, float)) and ts > 1e17 and (best is None or ts > best):
-                    best = ts
-        if best is not None:
-            return best
-        epoch = datetime(1, 1, 1, tzinfo=timezone.utc)
-        delta = datetime.now(timezone.utc) - epoch
-        return float((delta.days * 86400 + delta.seconds) * 10**7 + delta.microseconds * 10)
+        best = newest_timestamp(it for s in SECTIONS for _, it in self.slots(s))
+        return best if best is not None else now_ticks()
 
     # ---- edits ---------------------------------------------------------------
     def _check_stack(self, item, n, allow_overstack):
-        mx = item.get("max_stack")
-        if mx and n > mx and not allow_overstack:
-            raise ValueError("%s stacks to %d in-game; asked for %d. Pass --allow-overstack to "
-                             "write it anyway (oversized stacks may be clamped or lost)." % (item["name"], mx, n))
+        check_stack(item, n, allow_overstack)
 
     def add_item(self, query, count=None, slot=None, section="Inventory", allow_overstack=False):
         item = self.game.resolve_item(query)
@@ -466,17 +552,7 @@ class SaveFile:
             raise ValueError("%s slot %d is occupied (%s)" % (
                 section, slot, self.describe(sec[str(slot)])))
 
-        entry = {"GUID": new_item_guid(), "ItemData": item["id"]}
-        if item.get("max_durability"):
-            entry["Durability"] = int(item["max_durability"])
-        else:
-            n = 1 if count is None else int(count)
-            if n < 1:
-                raise ValueError("Count must be >= 1")
-            if n != 1:  # the game omits Count for single items
-                entry["Count"] = n
-        entry["AddedToInventoryTimestamp"] = self._timestamp()
-
+        entry = new_item_entry(item, count, self._timestamp())
         sec[str(slot)] = entry
         if "MaxSlotIndex" in sec and int(sec["MaxSlotIndex"]) < slot:
             sec["MaxSlotIndex"] = slot
@@ -485,31 +561,16 @@ class SaveFile:
 
     def set_count(self, section, slot, n, allow_overstack=False):
         it = self._get(section, slot)
-        if "Durability" in it and "Count" not in it:
-            raise ValueError("That item uses durability, not a count (try 'repair').")
-        if n < 1:
-            raise ValueError("Count must be >= 1 (use 'remove' to delete).")
-        cat = self.game.items_by_id.get(it.get("ItemData"))
-        if cat:
-            self._check_stack(cat, n, allow_overstack)
-        if n == 1:
-            it.pop("Count", None)
-        else:
-            self._set_before_timestamp(it, "Count", int(n))
-        return it
+        return set_item_count(it, n, self.game.items_by_id.get(it.get("ItemData")), allow_overstack)
 
     def repair(self, section="all"):
         fixed = []
         names = SECTIONS if section.lower() == "all" else (section,)
         for s in names:
             for slot, it in self.slots(s):
-                if not isinstance(it, dict) or "Durability" not in it:
-                    continue
-                cat = self.game.items_by_id.get(it.get("ItemData"))
-                mx = cat and cat.get("max_durability")
-                if mx and it["Durability"] != mx:
-                    fixed.append((s, slot, self.game.item_name(it["ItemData"]), it["Durability"], mx))
-                    it["Durability"] = int(mx)
+                hit = repair_entry(it, self.game.items_by_id)
+                if hit:
+                    fixed.append((s, slot, self.game.item_name(it["ItemData"]), hit[0], hit[1]))
         return fixed
 
     def remove(self, section, slot):
@@ -567,19 +628,7 @@ class SaveFile:
 
     @staticmethod
     def _set_before_timestamp(it, key, value):
-        if key in it:
-            it[key] = value
-            return
-        items = list(it.items())
-        it.clear()
-        inserted = False
-        for k, v in items:
-            if k == "AddedToInventoryTimestamp" and not inserted:
-                it[key] = value
-                inserted = True
-            it[k] = v
-        if not inserted:
-            it[key] = value
+        set_before_timestamp(it, key, value)
 
     def describe(self, it):
         if "PlayerInventoryItemIndex" in it:

@@ -55,3 +55,9 @@ was not used.
   and `tests/test_world.py` were removed from the release).
 - Added to spud during integration: `WorldFile.original` and `WorldFile.changed_on_disk()`.
 - The old behavioural tests were re-expressed against spud in `tests/test_world_edits.py`.
+
+## Containers (2026-11-29)
+- Added `WorldObject.location` (CORA translation) and a read-only `containers` CLI subcommand.
+- Sources: this module, the project's notes and `save.py`, plus fresh private temp copies of
+  World A, World B and World A's `.backup`, probed read-only. Third-party tools' code was
+  again not opened. Findings and sources: [containers.md](containers.md).

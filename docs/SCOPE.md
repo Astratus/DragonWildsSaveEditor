@@ -25,6 +25,8 @@ Target: RuneScape: Dragonwilds build 1.0.2.x, character save `Version` 86.
 - Remove a defeated boss from the world's progress list.
 - Change or remove a world progress tag value.
 - **Lodestones (experimental):** list the world's fast-travel lodestones, and activate or remove the four fixed world lodestones. Player-built lodestones are read-only: build or demolish them in game.
+- **Containers (experimental):** list every chest, crate, loot chest and crafting-station inventory with its location, and view its contents. With **Options > Enable experimental world edits** on (off at every start, warns when turned on), edit built storage and loot chests: change stack counts (capped at the item's stack size), repair gear, remove items and add catalog items into free slots within the slot count known from real saves. Only the container's inventory JSON is rewritten, in the game's exact format; ownership, lock, name and loot-state fields are never touched. Station inventories are read-only because the game keeps several copies of them, and so is the Dowdun Reach buried lever (a quest mechanism that also has an inventory). Loot chests: the game may reset or refill them when they respawn and may ignore or drop added items (`AllowAdds` is false; its meaning is unknown); the first loot-chest edit of a session asks for confirmation. Details: [research/containers.md](research/containers.md).
+- **Options > Enable experimental world edits** gates exactly the Containers edits above (count, repair, remove, add). It does not gate the older defeated-boss, progress-tag and lodestone edits, which confirm each change on their own.
 
 None of the world edits have been tested in game (see [Tested status](#tested-status)).
 
@@ -111,6 +113,7 @@ These things are not known. Contributions with evidence are welcome.
 - What any world edit does in game. For example, whether removing a defeated boss lets it respawn.
 - Whether progress tag values are read as integers or floats (the editor writes integers).
 - Whether a stale `Saved\SpudCache` could hide a world edit. If you edit a world, clear that folder first.
+- Container capacities (not stored in the save; the editor only uses slots it has seen used), whether the game accepts items added to loot chests, and whether a respawning loot chest overwrites edited contents.
 
 ## Tested status
 
@@ -127,4 +130,5 @@ These things are not known. Contributions with evidence are welcome.
 | Main Quest revert (which checkpoint?) | _TBD_ | _not yet tested_ | |
 | World tab edits | _TBD_ | _not yet tested_ | |
 | Lodestones (activate/remove) | _TBD_ | _not yet tested_ | |
+| Containers (chest edits) | _TBD_ | _not yet tested_ | |
 | Map (fog, urns, burrows) | _TBD_ | _not yet tested_ | |

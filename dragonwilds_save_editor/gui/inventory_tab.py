@@ -303,11 +303,7 @@ class InventoryTab(ttk.Frame):
         fixed = []
         for slot in slots:
             it = self._entry(slot)
-            if not isinstance(it, dict) or "Durability" not in it:
-                continue
-            mx = self._catalog(it).get("max_durability")
-            if mx and it["Durability"] != mx:
-                it["Durability"] = int(mx)
+            if dw_save.repair_entry(it, self.ctx.game.items_by_id):
                 fixed.append(self.ctx.save.describe(it))
         if not fixed:
             messagebox.showinfo("Repair", "Nothing selected needs repair.", parent=self)

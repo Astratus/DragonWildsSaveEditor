@@ -85,6 +85,30 @@ def is_live_world(path, folder=None):
         os.path.normcase(os.path.abspath(folder or dw_spud.WORLD_SAVE_DIR))
 
 
+class _PlainBool:
+    """Stand-in for tk.BooleanVar when there is no Tk root (headless library use, tests)."""
+
+    def __init__(self, value=False):
+        self._v = bool(value)
+
+    def get(self):
+        return self._v
+
+    def set(self, value):
+        self._v = bool(value)
+
+    def trace_add(self, mode, callback):
+        pass
+
+
+def _bool_var(root, value):
+    try:
+        import tkinter as tk
+        return tk.BooleanVar(master=root, value=value)
+    except Exception:   # no tkinter, or no Tk root yet
+        return _PlainBool(value)
+
+
 def _same_path(a, b):
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
@@ -108,6 +132,9 @@ class AppContext:
         self.world_event = None          # last world event: load/reload/save/restore/edit/close
         self._world_notes = []           # mark_world_dirty messages for the focused world
         self._world_listeners = []
+        # App-wide gate for experimental world edits (Options > Enable experimental world
+        # edits); off at every start. Viewing never needs it.
+        self.experimental_enabled = _bool_var(root, False)
 
     # ---- notifications -------------------------------------------------------
     def on_change(self, fn):

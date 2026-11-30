@@ -130,10 +130,11 @@ The world-save reader has a read-only command line (`info`, `bosses`, `tags`, `o
 ```powershell
 python -m dragonwilds_save_editor.spud "MyWorld.sav" info
 python -m dragonwilds_save_editor.spud "MyWorld.sav" selftest
+python -m dragonwilds_save_editor.spud "MyWorld.sav" containers [filter] [--items] [--all]   # chests (read only)
 python -m dragonwilds_save_editor.lodestones "MyWorld.sav"          # table; add --json for JSON
 ```
 
-World edits (removing a defeated boss, changing a progress tag, activating a fixed lodestone) are made through the GUI, in memory on a `spud.WorldFile`, and written by `WorldFile.save()`: it refuses while the game runs and if the file changed on disk, snapshots all character and world saves, backs up the `.sav`, writes a temporary file, re-parses it and then replaces the original.
+World edits (removing a defeated boss, changing a progress tag, activating a fixed lodestone, container edits through `containers.py`) are made through the GUI, in memory on a `spud.WorldFile`, and written by `WorldFile.save()`: it refuses while the game runs and if the file changed on disk, snapshots all character and world saves, backs up the `.sav`, writes a temporary file, re-parses it and then replaces the original.
 
 ## Project layout
 
@@ -148,6 +149,7 @@ dragonwilds_save_editor/     the application package
                              schema-inference dev tool (infer.py) and the map/lodestone verifier (world.py)
   spud.py                    clean-room world-save (.sav, SPUD) reader and experimental writer
   lodestones.py              world lodestones: list; activate/remove the four fixed ones (experimental)
+  containers.py              chest/container inventories in a world save: list, view, edit (experimental)
   map.py                     fog of war, Sanguine Urns and kebbit burrows in the character save
   questline.py               the linear, revert-only main-quest checkpoint engine
   paths.py                   bundled-resource, user-data and game-save paths

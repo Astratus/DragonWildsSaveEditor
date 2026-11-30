@@ -57,6 +57,7 @@ WORLD_SAVE_DIR = os.path.join(paths.game_saved_dir(), "SaveGames")
 PROGRESS_MANAGER_CLASS = "/Script/Dominion.WorldProgressManager"
 CACHED_CHARACTERS_CLASS = "/Script/Dominion.CachedCharacterStates"
 GLOBAL_LEVEL = "@GLOB"
+CORA_SIZE = 159   # payload length of every CORA (transform) chunk in the real saves
 
 
 class FormatError(ValueError):
@@ -762,6 +763,23 @@ class WorldObject:
     def label(self):
         return self.name if self.name is not None else self.guid
 
+    @property
+    def location(self):
+        """World position (x, y, z) from the CORA chunk, or None if absent/unrecognised.
+
+        CORA (as found in every object of the real saves): u32 155 (rest length), 3 header
+        bytes, then an FTransform as 10 doubles (rotation quaternion x,y,z,w, translation
+        x,y,z, scale x,y,z) and 72 more bytes (usually zero; meaning unknown)."""
+        cora = self.chunk.child(b"CORA")
+        d = cora.data if cora is not None else None
+        # Fail closed: only the exact layout seen in every real object is decoded.
+        if not d or len(d) != CORA_SIZE or _u32(d, 0) != CORA_SIZE - 4:
+            return None
+        loc = struct.unpack_from("<3d", d, 39)
+        if not all(v == v and abs(v) < 1e9 for v in loc):
+            return None
+        return loc
+
     def properties(self):
         """All properties, flattened: component properties follow their component."""
         return list(self.block.iter_props())
@@ -1314,7 +1332,14 @@ def main(argv=None):
     po.add_argument("substr", nargs="?", default="")
     po.add_argument("--props", action="store_true", help="also list properties")
     sub.add_parser("selftest")
+    pc = sub.add_parser("containers", help="list chests and other containers (read only)")
+    pc.add_argument("substr", nargs="?", default="", help="filter by name, class, level or item")
+    pc.add_argument("--items", action="store_true", help="also list each container's items")
+    pc.add_argument("--all", action="store_true", help="include empty containers")
     a = ap.parse_args(argv)
+    if a.cmd == "containers":
+        from . import containers   # local import: containers imports this module
+        return containers.main([a.file, a.substr] + ["--items"] * a.items + ["--all"] * a.all)
     try:
         if a.cmd == "selftest":
             selftest(a.file)

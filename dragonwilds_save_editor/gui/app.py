@@ -126,6 +126,10 @@ class App:
         wm.add_separator()
         wm.add_command(label="Open world folder", command=self.on_open_world_folder)
         menubar.add_cascade(label="World", menu=wm)
+        om = tk.Menu(menubar, tearoff=0)
+        om.add_checkbutton(label="Enable experimental world edits",
+                           variable=self.ctx.experimental_enabled, command=self.on_toggle_experimental)
+        menubar.add_cascade(label="Options", menu=om)
         hm = tk.Menu(menubar, tearoff=0)
         hm.add_command(label="Update item catalog...", command=self.on_update_catalog)
         hm.add_command(label="Reset to bundled catalog", command=self.on_reset_catalog)
@@ -415,6 +419,27 @@ class App:
 
     def _on_world_change(self):
         self.update_title()
+
+    def on_toggle_experimental(self):
+        """Options > Enable experimental world edits (the checkbutton has already flipped)."""
+        var = self.ctx.experimental_enabled
+        if not var.get():
+            self.set_status("Experimental world edits disabled.")
+            return False
+        if not messagebox.askyesno(
+                APP_TITLE, "Enable EXPERIMENTAL world edits?\n\nThis unlocks editing in the newer "
+                "experimental world features: chest and container contents (World > Containers). "
+                "It does not affect the World tab's older boss, progress-tag and lodestone edits, "
+                "which ask for confirmation on their own.\n\nThese edits change binary world "
+                "saves that are only partly understood and have not been tested in game: the "
+                "game may ignore, undo or misread them, and a damaged world could stop loading.\n\n"
+                "Edits stay in memory until you save the world; saving first snapshots every "
+                "character and world save and backs up the file. Close the game before saving.",
+                icon="warning", default="no", parent=self.root):
+            var.set(False)
+            return False
+        self.set_status("Experimental world edits enabled.")
+        return True
 
     # ---- item catalog -----------------------------------------------------------
     def check_catalog(self):
