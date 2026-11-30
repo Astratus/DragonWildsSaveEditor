@@ -1,6 +1,6 @@
 # Research notes
 
-These notes are the evidence behind the main-quest checkpoints in `main_questline.json`, behind what the editor knows about world saves, and behind the map, lodestone and item-catalog data. They were written while the checkpoints were being built (November 2026, against game build 1.0.2.0) and are kept so that every checkpoint value can be traced back to its source. The item catalog and the map and lodestone IDs were later rebuilt or verified from an installed copy of the game (1.0.2.2); see [catalog_build.md](catalog_build.md) and [gamedata_provenance.md](gamedata_provenance.md).
+These notes are the evidence behind the main-quest checkpoints in `main_questline.json` and the side-quest checkpoints in `side_quests.json`, behind what the editor knows about world saves, and behind the map, lodestone and item-catalog data. They were written while the checkpoints were being built (November 2026, against game build 1.0.2.0) and are kept so that every checkpoint value can be traced back to its source. The item catalog and the map and lodestone IDs were later rebuilt or verified from an installed copy of the game (1.0.2.2); see [catalog_build.md](catalog_build.md) and [gamedata_provenance.md](gamedata_provenance.md).
 
 They are **working notes, not user documentation.** They are terse, use internal quest variable names, and assume you know the save format ([../save-format.md](../save-format.md)) and the checkpoint rules ([../development.md](../development.md#quest-checkpoints)). For a plain explanation of what the Main Quest tab does, read [../SCOPE.md](../SCOPE.md#the-main-questline-linear-revert-only).
 
@@ -26,6 +26,7 @@ Where a note says "(working file, not included)", it refers to a flow dump, scri
 | [checkpoints_mid.md](checkpoints_mid.md) | The middle of the line: Withering Heights before Imaru and Black Knight's Fortress steps 2, 3, 4, 6, 8 and 9, with ratings. |
 | [checkpoints_ilh.md](checkpoints_ilh.md) | Icthlarin's Little Helper, built purely from flow writes because no real save reaches it. |
 | [checkpoints_late.md](checkpoints_late.md) | Regicide, the last main quest, also built purely from flow writes. |
+| [side_quests.md](side_quests.md) | The side-quest checkpoints: the selection rule, A Room with a Garou and A Melody Remembered traced node by node, and why every other side quest was left out. |
 | [imaru_world.md](imaru_world.md) | Why the "ready to challenge Imaru" checkpoint needs no world edit: the lair door checks the Curse Fragments in the inventory, and quest credit comes from picking up Imaru's Head. |
 | [wiki_inference_check.md](wiki_inference_check.md) | Each checkpoint inference checked against the wiki, with a verdict (confirmed, partial, not on wiki) and a paraphrase. |
 | [world_save_survey.md](world_save_survey.md) | A survey of the world-save (`.sav`, SPUD) format and of what quest-related state lives in world files. It backs `world_quest_stubs.json` and the experimental World tab. |
