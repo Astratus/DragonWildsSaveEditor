@@ -16,10 +16,12 @@ from .. import world_settings as dw_ws
 TITLE = "World settings (experimental)"
 NOTE = ("EXPERIMENTAL and untested in game. Values are read from the world's header table "
         "(INFO/CINF) and from WorldSaveSettings; where a setting has both copies, both are "
-        "edited. Edits stay in memory until you save the world in the World row.")
+        "edited, because it is unknown which copy the game reads. The game's own .sav.backup "
+        "copy is not updated, so it keeps the old name and password. Edits stay in memory until "
+        "you save the world in the World row.")
 GATE_NOTE = "Read-only: turn on Options > Enable experimental world edits to edit these settings."
 STANDARD_NOTE = ("Custom difficulty values are shown read-only: switching between Standard and "
-                 "Custom is not supported (it is known to break ownership of chests and totems).")
+                 "Custom is not supported (it is reported to break ownership of chests and totems).")
 
 
 def _experimental_on(ctx):
@@ -45,11 +47,14 @@ class WorldSettingsPanel(ttk.Frame):
         self.gate_var = tk.StringVar()
         self.custom_note = tk.StringVar()
         self._loaded = {}
+        self._custom = []
+        self._shown_world = None   # the WorldFile whose values the form was last filled from
+        self._reset_form = True    # next _fill overwrites the form (set after our own edits)
         self._build()
         ctx.on_world_change(self._fill)
         flag = getattr(ctx, "experimental_enabled", None)
         if hasattr(flag, "trace_add"):
-            flag.trace_add("write", lambda *a: self._fill())
+            flag.trace_add("write", lambda *a: self._update_buttons())
         self._fill()
 
     # ---- layout -----------------------------------------------------------------------
@@ -116,51 +121,74 @@ class WorldSettingsPanel(ttk.Frame):
     def settings(self):
         return dw_ws.WorldSettings(self.ctx.world) if self.ctx.world is not None else None
 
+    def _clear_form(self):
+        for v in (self.name_var, self.pw_var, self.hour_var, self.minute_var, self.day_var, self.mode_var):
+            v.set("")
+        self.cross_var.set(False)
+
     def _fill(self):
         s = self.settings
+        # Overwrite the form only for a different world, a load/reload/save/restore, or after
+        # this panel's own edit; another tab's edit keeps whatever is half typed here.
+        reset = (self._reset_form or self.ctx.world is not self._shown_world
+                 or getattr(self.ctx, "world_event", None) != "edit")
+        self._reset_form = False
+        self._shown_world = self.ctx.world
         self.custom_tree.delete(*self.custom_tree.get_children())
-        self._loaded = {}
+        self._custom = []
         if s is None:
-            for v in (self.name_var, self.pw_var, self.hour_var, self.minute_var, self.day_var, self.mode_var):
-                v.set("")
+            self._loaded = {}
+            self._clear_form()
             self.custom_note.set("No world loaded.")
             self._update_buttons()
             return
         try:
             clock = s.clock()
             loaded = {"name": s.name(), "password": s.password(), "crossplay": s.crossplay(), "clock": clock}
-            code, label = s.mode()
+            code, _label = s.mode()
             custom = s.custom_settings()
             reason = s.custom_read_only_reason()
         except Exception as e:   # undecodable settings must fail soft
+            self._loaded = {}
+            self._clear_form()
             self.custom_note.set("Could not decode the world settings: %s" % e)
             self._update_buttons()
             return
+        if reset or loaded != self._loaded:
+            self.name_var.set(loaded["name"] or "")
+            self.pw_var.set(loaded["password"] or "")
+            self.cross_var.set(bool(loaded["crossplay"]))
+            if clock is not None:
+                self.hour_var.set("%02d" % clock[1])
+                self.minute_var.set("%02d" % clock[2])
+            else:
+                self.hour_var.set("")
+                self.minute_var.set("")
         self._loaded = loaded
-        self.name_var.set(loaded["name"] or "")
-        self.pw_var.set(loaded["password"] or "")
-        self.cross_var.set(bool(loaded["crossplay"]))
         if clock is not None:
-            self.hour_var.set("%02d" % clock[1])
-            self.minute_var.set("%02d" % clock[2])
-            self.day_var.set("on in-game day %d (the day is kept)" % clock[0])
+            self.day_var.set("on in-game day %d (forward only; the day is kept)" % clock[0])
         else:
-            self.hour_var.set("")
-            self.minute_var.set("")
             self.day_var.set("(no in-game clock found)")
-        mode = "%s (code %s)" % (label, code)
+        mode = dw_ws.mode_display(code)
         if not s.mode_consistent():
             mode += " - WARNING: the header and WorldSaveSettings disagree %s" % (s.mode_copies(),)
         self.mode_var.set(mode + ". Read-only; hardcore state %s." % s.hardcore_state())
         for i, c in enumerate(custom):
-            value = "?" if c.value is None else ("%g" % c.value if c.kind == "float" else str(c.value))
+            value = "?" if c.value is None else ("%g" % c.value if isinstance(c.value, float) else str(c.value))
             copies = " + ".join(c.copies)
             if len(c.copies) == 2 and not c.consistent:
                 copies += " (DIFFERENT values)"
-            self.custom_tree.insert("", "end", iid="s%d" % i, values=(c.tag, value, c.kind, copies))
+            self.custom_tree.insert("", "end", iid="s%d" % i, values=(c.tag, value, c.kind_label, copies))
         self._custom = custom
         note = "%d value(s). " % len(custom) if custom else "This world stores no custom difficulty values. "
-        note += (STANDARD_NOTE if reason else "Ranges are unknown: only the value type is checked.")
+        if reason:
+            note += STANDARD_NOTE
+        elif any(c.kind == "unknown" for c in custom):
+            note += ("Every value is 0, so their type (float or integer) is unknown; they are "
+                     "read-only.")
+        else:
+            note += ("The value type is inferred from the stored values (marked '?'). Ranges are "
+                     "unknown: only the type is checked.")
         self.custom_note.set(note)
         self._update_buttons()
 
@@ -178,7 +206,9 @@ class WorldSettingsPanel(ttk.Frame):
             self.s_hour.state(["disabled"])
             self.s_min.state(["disabled"])
         sel = self.custom_tree.selection()
-        custom_on = on and bool(sel) and s.custom_read_only_reason() is None
+        picked = self._custom[int(sel[0][1:])] if sel and int(sel[0][1:]) < len(self._custom) else None
+        custom_on = (on and picked is not None and s.custom_read_only_reason() is None
+                     and picked.kind in ("float", "int"))
         self.btn_custom.state(["!disabled"] if custom_on else ["disabled"])
 
     # ---- edits (in memory) -----------------------------------------------------------------
@@ -196,8 +226,9 @@ class WorldSettingsPanel(ttk.Frame):
         L = self._loaded
         if not L:
             return out
-        name = self.name_var.get().strip()
-        if L.get("name") is not None and name != L["name"]:
+        typed = self.name_var.get()
+        if L.get("name") is not None and typed != L["name"] and typed.strip() != L["name"]:
+            name = typed.strip()
             out.append(("name", name, "World name: %r -> %r" % (L["name"], name)))
         if L.get("password") is not None and self.pw_var.get() != L["password"]:
             out.append(("password", self.pw_var.get(),
@@ -211,6 +242,9 @@ class WorldSettingsPanel(ttk.Frame):
             except ValueError:
                 raise dw_ws.SettingsError("the time of day must be two whole numbers (hour, minute)")
             if hm != tuple(L["clock"][1:]):
+                if hm < tuple(L["clock"][1:]):
+                    raise dw_ws.SettingsError("the time of day can only be moved forward (now %02d:%02d)"
+                                              % tuple(L["clock"][1:]))
                 out.append(("clock", hm, "Time of day: %02d:%02d -> %02d:%02d" % (L["clock"][1:] + hm)))
         return out
 
@@ -232,14 +266,14 @@ class WorldSettingsPanel(ttk.Frame):
                 elif kind == "clock":
                     if not (0 <= value[0] <= 23 and 0 <= value[1] <= 59):
                         raise dw_ws.SettingsError("the time must be 00:00 to 23:59")
-        except dw_ws.SettingsError as e:
+        except (ValueError, LookupError) as e:   # SettingsError, spud.FormatError, KeyError...
             messagebox.showerror(TITLE, str(e), parent=self)
             return None
         if not changes:
             messagebox.showinfo(TITLE, "Nothing to apply: the form matches the world.", parent=self)
             return []
         if any(k == "clock" for k, _v, _d in changes):
-            warnings.append("How the stored time maps to the in-game clock is inferred, not confirmed.")
+            warnings += list(dw_ws.CLOCK_WARNINGS)
         text = ("Apply these EXPERIMENTAL world setting changes?\n\n- %s" % "\n- ".join(d for _k, _v, d in changes))
         if warnings:
             text += "\n\nNotes:\n- " + "\n- ".join(warnings)
@@ -258,9 +292,11 @@ class WorldSettingsPanel(ttk.Frame):
                 elif kind == "clock":
                     s.set_clock(*value)
                 done.append(desc)
-        except dw_ws.SettingsError as e:
-            messagebox.showerror(TITLE, str(e), parent=self)
+        except (ValueError, LookupError) as e:
+            messagebox.showerror(TITLE, "%s\n\nChanges already applied: %s"
+                                 % (e, "; ".join(done) or "none"), parent=self)
         if done:
+            self._reset_form = True
             self.ctx.mark_world_dirty("; ".join(done))
         return done
 
@@ -283,14 +319,18 @@ class WorldSettingsPanel(ttk.Frame):
         if cur is None:
             messagebox.showerror(TITLE, "This world has no setting %s." % tag, parent=self)
             return None
+        if cur.kind not in ("float", "int"):
+            messagebox.showinfo(TITLE, "%s is read-only: its stored type is %s." % (cur.tag, cur.kind_label),
+                                parent=self)
+            return None
         if value is None:
             value = simpledialog.askstring(TITLE, "New value for\n%s\n(current: %s, stored as %s)"
-                                           % (cur.tag, cur.value, cur.kind), parent=self)
+                                           % (cur.tag, cur.value, cur.kind_label), parent=self)
             if value is None:
                 return None
         try:
             _raw, new, warnings = dw_ws.validate_custom_value(cur.kind, value)
-        except dw_ws.SettingsError as e:
+        except (ValueError, LookupError) as e:
             messagebox.showerror(TITLE, str(e), parent=self)
             return None
         if confirm and not messagebox.askyesno(
@@ -300,8 +340,9 @@ class WorldSettingsPanel(ttk.Frame):
             return None
         try:
             s.set_custom(cur.tag, value)
-        except dw_ws.SettingsError as e:
+        except (ValueError, LookupError) as e:
             messagebox.showerror(TITLE, str(e), parent=self)
             return None
+        self._reset_form = True
         self.ctx.mark_world_dirty("%s %s -> %s" % (cur.tag, cur.value, new))
         return cur.value

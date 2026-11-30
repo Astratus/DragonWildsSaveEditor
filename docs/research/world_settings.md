@@ -30,15 +30,17 @@ World B (Standard) has an empty `CustomDifficultySettings` and no `Difficulty.*`
 
 ## The clock
 
-`StoredTime` (Float) is on the L_World `BP_InGameTimeActor_C` (`/Game/Gameplay/World/Time/BP_InGameTimeActor`) [C]. In every reference save, `floor(StoredTime / 1440)` equals the weather JSON's `DAY_COUNT` (World A: 266, World B: 0) [C]. The editor therefore reads it as in-game minutes since midnight of day 0 [I]. Whether 0 really is midnight is [U]. Edits change only the time within the current day, so the day count, and with it the weather's `DAY_COUNT`, stays the same.
+`StoredTime` (Float) is on the L_World `BP_InGameTimeActor_C` (`/Game/Gameplay/World/Time/BP_InGameTimeActor`) [C]. In every reference save, `floor(StoredTime / 1440)` equals the weather JSON's `DAY_COUNT` (World A: 266, World B: 0) [C]. The editor therefore reads it as in-game minutes since midnight of day 0 [I]. Whether 0 really is midnight is [U]. Edits change only the time within the current day, so the day count, and with it the weather's `DAY_COUNT`, stays the same. Edits can only move the time **forward**. Moving it back could leave chest `RespawnTimerInGameTimeStartTicks` values and `WorldEventManager` timestamps in the future (see [world_save_survey.md](world_save_survey.md#3-how-quest-related-world-state-is-represented-decoded-read-only)). The new value is stored only if it is exactly representable as a float32.
 
 ## Decisions
 
 - **Both copies edited together.** If they disagree before an edit, the edit sets both and warns. A custom value stored in only one copy is read-only. Keys and map entries are never added or removed.
-- **No mode switching.** Standard to Custom is reported to break ownership of chests and totems (haithem `BUGS.md` #001), and a separate branch handles it. Custom values are editable only when both mode copies hold 3.
-- **Value types.** Custom values are read as float32, unless the bytes only make sense as an integer (a NaN, inf or tiny-denormal float reading, e.g. `01 00 00 00`). An all-zero value counts as a float. Ranges are unknown, so only the type is enforced, with a sanity cap of |v| <= 1e9, and every edit warns about this.
+- **No mode switching.** Standard to Custom is reported to break ownership of chests and totems (haithem `BUGS.md` #001). Custom values are editable only when both mode copies hold 3. The UI shows that mode as "Custom (code 3, inferred)".
+- **Value types.** One type is inferred per world (the map holds one value type), from both copies of every value. If any non-zero value only makes sense as an integer (a NaN, inf or tiny-denormal float reading, e.g. `01 00 00 00`), all values are integers; otherwise, if any value is non-zero, all are float32. If every value is zero, the type is unknown and the values are read-only. The UI marks the type as inferred ("float?", "int?"). Ranges are unknown, so only the type is enforced, with a sanity cap of |v| <= 1e9, and every edit warns about this.
 - **Name:** 1-64 characters, no control characters, and none of `\ / : * ? " < > |`. The 64-character cap is ours, not the game's. **Password:** 0-64 printable ASCII characters (our cap). It is never logged or shown in change notes.
-- **spud.py:** `set_custom_info(key, bytes)` rebuilds CINF from its decoded table. `save()`'s verification compares CINF value by value against the recorded edits, as it already does for PROP.
+- **spud.py:** `set_custom_info(key, bytes)` rebuilds CINF from its decoded table. `save()`'s verification compares CINF value by value against the recorded edits, as it already does for PROP. When no header edit was made, it compares the raw CINF bytes instead, so a world whose CINF doesn't decode can still save other edits.
+- **Two-copy edits** check both writes before making either (a header table that doesn't re-encode refuses the edit), so the copies can't end up half-edited. `CrossplayEnabled` is never overwritten when it holds something other than 0 or 1.
+- **The game's `.sav.backup`** is not updated, so it keeps the old name and password.
 
 ## Unknowns
 
@@ -47,4 +49,5 @@ World B (Standard) has an empty `CustomDifficultySettings` and no `Difficulty.*`
 - Which copy the game actually reads. One third-party document says the header copy, another says a tagless array, and the two contradict each other.
 - Whether a world whose `WorldName` no longer matches its file name or `WorldSlotName` still shows in the in-game list. One third-party guide says it must match.
 - Whether the game honours an edited password or crossplay flag in a hosted session.
+- Whether chest respawn timers, world-event timestamps or other in-game-time values react badly to a changed clock. Moving it back is refused for this reason; even moving it forward is untested.
 - None of these edits has been tested in game.

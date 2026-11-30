@@ -1029,6 +1029,13 @@ class WorldFile:
         missing = set(self._expect) - seen
         if missing:
             raise FormatError("edits not found in output: %s" % sorted(missing))
+        if not self._cinf_expect:
+            # No header edit: compare the raw bytes, so a world whose CINF doesn't decode can
+            # still save other edits.
+            ca, cb = orig._cinf_chunk(), new_wf._cinf_chunk()
+            if (ca is None) != (cb is None) or (ca is not None and bytes(ca.data) != bytes(cb.data)):
+                raise FormatError("INFO/CINF changed without a recorded edit")
+            return True
         a_inf, b_inf = orig.custom_info(), new_wf.custom_info()
         if list(a_inf) != list(b_inf):
             raise FormatError("the INFO/CINF keys changed")

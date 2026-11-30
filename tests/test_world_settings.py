@@ -34,11 +34,15 @@ except ImportError:  # pragma: no cover
 FS = S.encode_fstring
 F = lambda v: struct.pack("<f", v)   # noqa: E731
 CUSTOM = (("Difficulty.Combat.DamageTaken", F(1.5)), ("Difficulty.Environment.FriendlyFire", b"\0\0\0\0"),
-          ("Difficulty.Survival.MaxPlayers", struct.pack("<i", 4)))
+          ("Difficulty.Survival.MaxPlayers", F(4.0)))          # one map = one value type (float)
+INT_CUSTOM = (("Difficulty.Combat.Level", struct.pack("<i", 2)), ("Difficulty.Survival.MaxPlayers", struct.pack("<i", 4)),
+              ("Difficulty.Environment.FriendlyFire", b"\0\0\0\0"))
+ZERO_CUSTOM = (("Difficulty.A.One", b"\0\0\0\0"), ("Difficulty.A.Two", b"\0\0\0\0"))
 
 
 def build_settings_world(mode=3, custom=CUSTOM, header_only=(), name="Test World", password="",
-                         crossplay=0, stored_time=1440.0 * 3 + 600.5, with_clock=True, header_custom=None):
+                         crossplay=0, stored_time=1440.0 * 3 + 600.5, with_clock=True, header_custom=None,
+                         raw_cinf=None):
     """A tiny SPUD world with the settings layout of the real saves (synthetic values)."""
     hc = dict(custom if header_custom is None else header_custom)
     hc.update(dict(header_only))
@@ -49,6 +53,8 @@ def build_settings_world(mode=3, custom=CUSTOM, header_only=(), name="Test World
     table += [("TimeOfSave", bytes(8)), ("SessionPrivacy", bytes(4)), ("SessionPasswd", FS(password)),
               ("CrossplayEnabled", struct.pack("<I", crossplay)), ("Meta_SaveFileRevision", struct.pack("<I", 3))]
     cinf = strtab([k for k, _ in table]) + prop_block([v for _, v in table])
+    if raw_cinf is not None:
+        cinf = raw_cinf
     info_hdr = b"\x08\x00" + VER + b"\0\0\0\0" + b"\xff" + b"\0\0\0\0" + FS("2026-11-25T00:00:00.000Z")
     info = chunk(b"INFO", info_hdr + chunk(b"CINF", cinf))
     gclasses = ["/Script/Dominion.PersistenceSubsystem"]
@@ -104,9 +110,9 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(list(cs), [t for t, _ in CUSTOM])
         self.assertEqual((cs["Difficulty.Combat.DamageTaken"].kind, cs["Difficulty.Combat.DamageTaken"].value),
                          ("float", 1.5))
-        self.assertEqual(cs["Difficulty.Survival.MaxPlayers"].kind, "int")       # 04 00 00 00
-        self.assertEqual(cs["Difficulty.Survival.MaxPlayers"].value, 4)
-        self.assertEqual(cs["Difficulty.Environment.FriendlyFire"].kind, "float")  # zero: README says float
+        self.assertEqual({c.kind for c in cs.values()}, {"float"})               # one kind per map
+        self.assertEqual(cs["Difficulty.Survival.MaxPlayers"].value, 4.0)
+        self.assertEqual(cs["Difficulty.Survival.MaxPlayers"].kind_label, "float?")
         self.assertTrue(all(c.consistent for c in cs.values()))
         self.assertIsNone(s.custom_read_only_reason())
 
@@ -130,6 +136,32 @@ class ReadTests(unittest.TestCase):
     def test_unknown_mode_label(self):
         self.assertEqual(WS.mode_label(7), "Unknown (7)")
         self.assertEqual(WS.mode_label(None), "Unknown")
+        self.assertEqual(WS.mode_display(3), "Custom (code 3, inferred)")
+        self.assertEqual(WS.mode_display(0), "Standard (code 0)")
+        self.assertEqual(WS.mode_display(None), "Unknown")
+
+    def test_int_map(self):
+        s = WS.WorldSettings(world(custom=INT_CUSTOM))
+        cs = {c.tag: c for c in s.custom_settings()}
+        self.assertEqual({c.kind for c in cs.values()}, {"int"})                 # zero entry follows the map
+        self.assertEqual(cs["Difficulty.Combat.Level"].value, 2)
+        self.assertEqual(cs["Difficulty.Environment.FriendlyFire"].kind_label, "int?")
+        s.set_custom("Difficulty.Environment.FriendlyFire", 1)
+        self.assertEqual(s.world.custom_info()["Difficulty.Environment.FriendlyFire"], struct.pack("<i", 1))
+        with self.assertRaises(WS.SettingsError):
+            s.set_custom("Difficulty.Combat.Level", 1.5)
+
+    def test_all_zero_map_is_read_only(self):
+        s = WS.WorldSettings(world(custom=ZERO_CUSTOM))
+        self.assertEqual({c.kind for c in s.custom_settings()}, {"unknown"})
+        with self.assertRaises(WS.ReadOnlyError):
+            s.set_custom("Difficulty.A.One", 1)
+        self.assertFalse(s.world.dirty)
+
+    def test_map_kind(self):
+        self.assertEqual(WS.map_kind([F(1.0), struct.pack("<i", 3)]), "int")
+        self.assertEqual(WS.map_kind([F(1.0), b"\0\0\0\0", None]), "float")
+        self.assertEqual(WS.map_kind([b"\0\0\0\0"]), "unknown")
 
 
 class RoundTripTests(unittest.TestCase):
@@ -199,15 +231,27 @@ class EditTests(unittest.TestCase):
         self.assertTrue(WS.WorldSettings(reparse(w)).crossplay())
         with self.assertRaises(WS.SettingsError):
             s.set_crossplay(1)
+        odd = world(crossplay=7)
+        self.assertIsNone(WS.WorldSettings(odd).crossplay())
+        with self.assertRaises(WS.SettingsError):
+            WS.WorldSettings(odd).set_crossplay(False)
+        self.assertFalse(odd.dirty)
 
     def test_clock_keeps_day(self):
         w = world(stored_time=1440.0 * 266 + 1065.8)
         s = WS.WorldSettings(w)
         self.assertEqual(s.clock(), (266, 17, 45))
-        s.set_clock(6, 30)
-        self.assertEqual(WS.WorldSettings(reparse(w)).clock(), (266, 6, 30))
-        self.assertEqual(WS.WorldSettings(w).stored_time(), 1440.0 * 266 + 390)
-        for h, m in ((24, 0), (-1, 0), (0, 60), (1.5, 0), (True, 0)):
+        with self.assertRaises(WS.SettingsError):
+            s.set_clock(6, 30)                                   # backwards: refused
+        with self.assertRaises(WS.SettingsError):
+            s.set_clock(17, 44)
+        self.assertFalse(w.dirty)
+        self.assertTrue(s.set_clock(17, 45))                    # unchanged: warnings, no edit
+        self.assertFalse(w.dirty)
+        s.set_clock(20, 15)
+        self.assertEqual(WS.WorldSettings(reparse(w)).clock(), (266, 20, 15))
+        self.assertEqual(WS.WorldSettings(w).stored_time(), 1440.0 * 266 + 1215)
+        for h, m in ((24, 0), (-1, 0), (0, 60), (21.5, 0), (True, 0)):
             with self.assertRaises(WS.SettingsError):
                 s.set_clock(h, m)
 
@@ -220,20 +264,20 @@ class EditTests(unittest.TestCase):
     def test_custom_value_edits_both_copies(self):
         w = world()
         s = WS.WorldSettings(w)
-        s.set_custom("Difficulty.Combat.DamageTaken", "2.25")
+        warnings = s.set_custom("Difficulty.Combat.DamageTaken", "2.25")
+        self.assertTrue(any("inferred" in x for x in warnings))
         s.set_custom("Survival.MaxPlayers", 6)                    # short name works too
         w2 = reparse(w)
         cs = {c.tag: c for c in WS.WorldSettings(w2).custom_settings()}
         self.assertEqual(cs["Difficulty.Combat.DamageTaken"].value, 2.25)
         self.assertEqual(cs["Difficulty.Survival.MaxPlayers"].value, 6)
         self.assertTrue(all(c.consistent for c in cs.values()))
-        self.assertEqual(w2.custom_info()["Difficulty.Survival.MaxPlayers"], struct.pack("<i", 6))
+        self.assertEqual(w2.custom_info()["Difficulty.Survival.MaxPlayers"], F(6.0))
 
     def test_custom_validation(self):
         s = WS.WorldSettings(world())
         for tag, bad in (("Difficulty.Combat.DamageTaken", "abc"), ("Difficulty.Combat.DamageTaken", "inf"),
-                         ("Difficulty.Combat.DamageTaken", 1e12), ("Difficulty.Survival.MaxPlayers", 2.5),
-                         ("Difficulty.Survival.MaxPlayers", 2 ** 31), ("Difficulty.Combat.DamageTaken", True),
+                         ("Difficulty.Combat.DamageTaken", 1e12), ("Difficulty.Combat.DamageTaken", True),
                          ("Difficulty.Nope", 1)):
             with self.assertRaises(WS.SettingsError):
                 s.set_custom(tag, bad)
@@ -275,6 +319,19 @@ class SpudCinfTests(unittest.TestCase):
         other = world(password="x")                       # a different CINF value, no edit recorded
         with self.assertRaises(S.FormatError):
             w._verify_new(other)
+
+    def test_undecodable_cinf_still_saves_other_edits(self):
+        raw_cinf = struct.pack("<I", 3) + b"\xff" * 9                 # a CINF that doesn't decode
+        w = world(raw_cinf=raw_cinf)
+        s = WS.WorldSettings(w)
+        self.assertEqual(s.name(), "Test World")                    # from WorldSaveSettings
+        with self.assertRaises(WS.SettingsError):
+            s.set_name("Other")                                     # would only reach one copy
+        self.assertFalse(w.dirty)
+        s.set_clock(23, 0)
+        w2 = S.WorldFile.validate_bytes(w.to_bytes())
+        w._verify_new(w2)                                           # raw CINF compare: OK
+        self.assertEqual(bytes(w2._cinf_chunk().data), raw_cinf)
 
     def test_save_writes_cinf_edit(self):
         with tempfile.TemporaryDirectory() as d:
@@ -349,12 +406,12 @@ class PanelTests(unittest.TestCase):
         panel.name_var.set("Renamed")
         panel.pw_var.set("n3wpass")
         panel.cross_var.set(True)
-        panel.hour_var.set("06")
+        panel.hour_var.set("11")
         panel.minute_var.set("05")
         done = panel.apply(confirm=False)
         self.assertEqual(len(done), 4)
         s = WS.WorldSettings(self.ctx.world)
-        self.assertEqual((s.name(), s.password(), s.crossplay(), s.clock()[1:]), ("Renamed", "n3wpass", True, (6, 5)))
+        self.assertEqual((s.name(), s.password(), s.crossplay(), s.clock()[1:]), ("Renamed", "n3wpass", True, (11, 5)))
         text = " ".join(self.ctx.world_changes() + messages)
         for secret in ("hunter2", "n3wpass"):
             self.assertNotIn(secret, text)
@@ -370,6 +427,55 @@ class PanelTests(unittest.TestCase):
             self.assertIsNone(panel.apply(confirm=False))
         err.assert_called_once()
         self.assertFalse(self.ctx.world_dirty)
+
+    def test_mode_shown_as_inferred(self):
+        self.load()
+        panel = self.P.WorldSettingsPanel(self.root, self.ctx)
+        self.assertIn("Custom (code 3, inferred)", panel.mode_var.get())
+        self.assertEqual(panel.custom_tree.set("s0", "type"), "float?")
+
+    def test_name_whitespace_and_backwards_clock(self):
+        self.load()
+        self.ctx.experimental_enabled.set(True)
+        panel = self.P.WorldSettingsPanel(self.root, self.ctx)
+        panel.name_var.set(" Test World ")
+        self.assertEqual(panel.pending_changes(), [])            # untouched name is not stripped
+        panel.hour_var.set("09")                                  # world is at 10:00
+        with mock.patch.object(self.P.messagebox, "showerror") as err:
+            self.assertIsNone(panel.apply(confirm=False))
+        err.assert_called_once()
+        self.assertFalse(self.ctx.world_dirty)
+
+    def test_half_typed_values_survive_other_edits(self):
+        self.load()
+        self.ctx.experimental_enabled.set(True)
+        panel = self.P.WorldSettingsPanel(self.root, self.ctx)
+        panel.name_var.set("Half typ")
+        self.ctx.mark_world_dirty("another tab's edit")           # world_event "edit"
+        self.assertEqual(panel.name_var.get(), "Half typ")
+        self.ctx.reload_world()                                   # a reload resets the form
+        self.assertEqual(panel.name_var.get(), "Test World")
+
+    def test_library_errors_are_caught_and_partial_edits_marked(self):
+        self.load()
+        self.ctx.experimental_enabled.set(True)
+        panel = self.P.WorldSettingsPanel(self.root, self.ctx)
+        panel.cross_var.set(True)
+        panel.hour_var.set("12")
+        with mock.patch.object(WS.WorldSettings, "set_clock", side_effect=S.FormatError("boom")), \
+                mock.patch.object(self.P.messagebox, "showerror") as err:
+            done = panel.apply(confirm=False)
+        err.assert_called_once()
+        self.assertEqual(done, ["Crossplay: on"])
+        self.assertEqual(self.ctx.world_changes(), ["Crossplay: on"])
+
+    def test_decode_failure_clears_form(self):
+        self.load(raw_cinf=struct.pack("<I", 3) + b"\xff" * 9)
+        panel = self.P.WorldSettingsPanel(self.root, self.ctx)
+        with mock.patch.object(WS.WorldSettings, "clock", side_effect=S.FormatError("bad")):
+            self.ctx.reload_world()
+        self.assertEqual(panel.name_var.get(), "")
+        self.assertIn("Could not decode", panel.custom_note.get())
 
     def test_custom_edit_and_standard_refusal(self):
         self.load()
@@ -483,8 +589,11 @@ class RealWorldSettingsTests(unittest.TestCase):
                         s.set_password("pw123")
                     if s.crossplay() is not None:
                         s.set_crossplay(not s.crossplay())
+                    target = None
                     if s.clock() is not None:
-                        s.set_clock(6, 30)
+                        _d, h, m = s.clock()
+                        target = (h, m + 1) if m < 59 else ((h + 1, 0) if h < 23 else (h, m))
+                        s.set_clock(*target)
                     if s.custom_read_only_reason():
                         for c in s.custom_settings():
                             with self.assertRaises(WS.ReadOnlyError):
@@ -494,8 +603,8 @@ class RealWorldSettingsTests(unittest.TestCase):
                 self.assertEqual(s2.name_copies()["settings"] or s2.name_copies()["header"], "Edited Test World")
                 if before["crossplay"] is not None:
                     self.assertEqual(s2.crossplay(), not before["crossplay"])
-                if before["clock"] is not None:
-                    self.assertEqual(s2.clock(), (before["clock"][0], 6, 30))
+                if target is not None:
+                    self.assertEqual(s2.clock(), (before["clock"][0],) + target)
                 self.assertEqual(s2.mode(), (before["mode"], before["mode_label"]))
                 self.assertEqual(s2.slot_name(), before["slot_name"])
 

@@ -26,11 +26,14 @@ Target: RuneScape: Dragonwilds build 1.0.2.x, character save `Version` 86.
 - Change or remove a world progress tag value.
 - **Lodestones (experimental):** list the world's fast-travel lodestones, and activate or remove the four fixed world lodestones. Player-built lodestones are read-only: build or demolish them in game.
 - **World settings (experimental, World > Settings):** view the world's name, password, crossplay flag, in-game time of day, difficulty mode and custom difficulty values. Editing requires **Options > Enable experimental world edits**, which is off at every start.
+  - That option currently gates exactly the world settings edits on this sub-tab. Other experimental world features will add themselves to it as they arrive. The existing boss, progress-tag and lodestone edits are not gated by it yet.
   - Settings stored twice (in the world's header table and in its `WorldSaveSettings`) are edited in both copies, so the copies stay consistent.
   - The world name is changed, but not the file name or the internal slot name.
   - The password is shown masked and is never logged.
-  - The time of day is changed within the current in-game day.
-  - The difficulty mode is read-only. Custom difficulty values can only be edited in a world that is already Custom. For a Standard world they are shown read-only, because switching between Standard and Custom is known to break ownership of chests and totems.
+  - The time of day can only be moved forward, within the current in-game day.
+  - The type of the custom values (float or integer) is inferred once per world. If every value is 0, the type can't be told and the values are read-only.
+  - The game's own `.sav.backup` copy isn't updated, so it keeps the old name and password.
+  - The difficulty mode is read-only. Custom difficulty values can only be edited in a world that is already Custom. For a Standard world they are shown read-only, because switching between Standard and Custom is reported to break ownership of chests and totems. The mode is shown as "Custom (code 3, inferred)" because the code for Custom is inferred.
   - Only the type of a value is checked, because the valid ranges are unknown. Details: [research/world_settings.md](research/world_settings.md).
 
 None of the world edits have been tested in game (see [Tested status](#tested-status)).
@@ -125,6 +128,7 @@ These things are not known. Contributions with evidence are welcome.
   - What the difficulty mode codes mean. 0 = Standard is observed; 3 = Custom is inferred. What `HardcoreState` means is also unknown.
   - The names, ranges and defaults of the custom difficulty values.
   - That the stored time counts in-game minutes from midnight of day 0. This is inferred, not confirmed.
+  - Whether chest respawn timers and world-event timestamps react badly to a changed clock. Moving it back could put them in the future, so the editor only moves it forward.
   - Whether an edited password or crossplay flag takes effect.
 
 ## Tested status

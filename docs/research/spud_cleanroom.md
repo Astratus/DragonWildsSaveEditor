@@ -59,8 +59,16 @@ was not used.
 ## World settings (2026-11-30)
 - Added `WorldFile.set_custom_info()` / `encode_custom_info()` (INFO/CINF edits) and CINF value checks in
   `_verify_new`, for `world_settings.py`.
-- Sources read: the SPUD spec (as above), this repo's notes, copies of the real saves (read-only probes),
-  and the prose only (README / docs, via a code-free summary) of OogaBoogaCode/RSDWSaveEditor and
-  haithemobeidi/RSDragonWilds-WorldEditor.
+- Third-party documents read (prose only, via a code-free summary): the OogaBoogaCode/RSDWSaveEditor
+  `README.md`; haithemobeidi/RSDragonWilds-WorldEditor `docs/DRAGONWILDS_SAVE_FORMAT_GUIDE.md`; and
+  haithemobeidi/RSDragonWilds-WorldEditor `BUGS.md`.
+- Project files read: `README.md`, `CONTRIBUTING.md`, `docs/SCOPE.md`, `docs/development.md`,
+  `docs/save-format.md`, `docs/research/world_save_survey.md`, `docs/research/spud_cleanroom.md`,
+  `docs/research/README.md`, `dragonwilds_save_editor/spud.py`, `dragonwilds_save_editor/gui/context.py`,
+  `dragonwilds_save_editor/gui/world_tab.py`, `dragonwilds_save_editor/gui/app.py`, `tests/_helpers.py`,
+  `tests/test_spud.py`, `tests/test_world_edits.py`, `tests/test_world_focus.py` and part of
+  `tests/test_catalog_setup.py`.
+- Real saves: copies of World A and World B (and their game `.backup` copies and an older snapshot of
+  World A) in a private temp folder, probed read-only with throwaway scripts.
 - Not opened: the source code of those two tools or any other third-party Dragonwilds tool.
 - Details: [world_settings.md](world_settings.md).
