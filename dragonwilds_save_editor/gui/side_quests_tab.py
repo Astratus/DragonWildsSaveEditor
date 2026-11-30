@@ -153,10 +153,15 @@ class SideQuestsTab(ttk.Frame):
         q, cp = self._selected()
         if not cp or not self.ctx.save:
             return False
-        plan = SQ.plan(self.ctx.save, q, cp)
+        try:
+            plan = SQ.plan(self.ctx.save, q, cp)
+        except Exception as e:
+            messagebox.showerror("Side quest", str(e), parent=self)
+            return False
+        shown = "\n".join(plan[:40]) + ("\n..." if len(plan) > 40 else "")
         text = ("Revert the side quest %s to:\n%s\n\n%s\n\nOnly this quest's record and map marker change. "
                 "Nothing is written until you Save. Saving first snapshots all character and world saves."
-                % (q["name"], cp["label"], "\n".join(plan[:40]) or "(no changes)"))
+                % (q["name"], cp["label"], shown or "(no changes)"))
         if not messagebox.askyesno("Revert side quest", text, icon="warning", parent=self):
             return False
         ack = False

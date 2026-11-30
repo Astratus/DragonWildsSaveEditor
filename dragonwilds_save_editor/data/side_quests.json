@@ -63,7 +63,7 @@
           "bools_false": [],
           "locations": {"JewelleryBox": "__absent__"},
           "confidence": "high",
-          "inference": "If the quest was completed, the jewellery box was hidden: BP_NPC_Jewellery_Box's NPCVisibilitySettings make it invisible while the quest bool ItemsAdded is true. This revert removes ItemsAdded, and the box is expected to show again when the game loads the save, because the visibility is read from the character's quest record. That re-evaluation is native code and not traced. Safe either way: at worst the box stays hidden and the quest simply stays not started.",
+          "inference": "Only matters when you revert a COMPLETED quest: the jewellery box hides itself while the quest bool ItemsAdded is true (BP_NPC_Jewellery_Box, NPCVisibilitySettings), and this revert removes ItemsAdded. The box is expected to show again when the game loads the save, because its visibility is read from the character's quest record, but that re-check is native code and not traced. Worst case if it does not reappear: the box stays invisible, so the quest cannot be started again and stays not started. The save is not damaged; to undo, restore the backup the editor made before saving (the pre-quest snapshot or the character's .pyedit.bak; see Restoring a backup in the README). Reverting a quest that is still in progress has no such risk (ItemsAdded was never set).",
           "evidence": [
             "Not-started record = the game's own form (state 0, objective None, no ints or bools).",
             "QF_AMelodyRemebered: the first interaction writes IntroDialogueDone=true (QFT_SetQuestBool_C_3), GiveQuest, objective Objective1 and quest location JewelleryBox revealed (QFT_UpdateQuestLocation_C_0). Nothing is written before it, so the bool and the marker are absent.",
@@ -82,7 +82,7 @@
           "bools_false": [],
           "locations": {"JewelleryBox": true},
           "confidence": "high",
-          "inference": "Same as the not-started checkpoint: after a completed quest, the jewellery box (hidden while ItemsAdded is true) is expected to show again once ItemsAdded is gone. The re-evaluation is native and not traced. Safe either way.",
+          "inference": "Only matters when you revert a COMPLETED quest: the jewellery box hides itself while the quest bool ItemsAdded is true (BP_NPC_Jewellery_Box, NPCVisibilitySettings), and this revert removes ItemsAdded. The box is expected to show again when the game loads the save, because its visibility is read from the character's quest record, but that re-check is native code and not traced. Worst case if it does not reappear: the quest is stuck in progress for good, with its map marker pointing at an invisible box, and the only fix is restoring the backup the editor made before saving (the pre-quest snapshot or the character's .pyedit.bak; see Restoring a backup in the README). Reverting a quest that is still in progress has no such risk (ItemsAdded was never set).",
           "evidence": [
             "Every value is written by the intro branch of QF_AMelodyRemebered: IntroDialogueDone=true, GiveQuest (state 1), QFT_SetQuestObjective_C_3 Objective1, JewelleryBox revealed.",
             "Matches a genuine game-written record exactly: the fixture (built from a real save) holds state 1, objective Objective1, the single bool IntroDialogueDone, no ints, and JewelleryBox=true.",
@@ -101,7 +101,7 @@
           "bools_false": [],
           "locations": {"JewelleryBox": true},
           "confidence": "high",
-          "inference": "Same as the not-started checkpoint: after a completed quest, the jewellery box (hidden while ItemsAdded is true) is expected to show again once ItemsAdded is gone. The re-evaluation is native and not traced. Safe either way.",
+          "inference": "Only matters when you revert a COMPLETED quest: the jewellery box hides itself while the quest bool ItemsAdded is true (BP_NPC_Jewellery_Box, NPCVisibilitySettings), and this revert removes ItemsAdded. The box is expected to show again when the game loads the save, because its visibility is read from the character's quest record, but that re-check is native code and not traced. Worst case if it does not reappear: the quest is stuck in progress for good, with its map marker pointing at an invisible box, and the only fix is restoring the backup the editor made before saving (the pre-quest snapshot or the character's .pyedit.bak; see Restoring a backup in the README). Reverting a quest that is still in progress has no such risk (ItemsAdded was never set).",
           "evidence": [
             "Placing the ring: QFT_TakeItemFromPlayer_C_1 (the ring), QFT_SetQuestObjective_C_5 Objective2, QFT_ModifyQuestInt_C_1 AMelodyRemebered_Beat with ModifierValue 1 and no operator, which is a SET (write semantics confirmed in checkpoints_flow.md). No bool is written.",
             "Completion (the step this checkpoint undoes) writes only ItemsAdded=true and CompleteQuest, after taking the amulet and giving Ravanna's Ring and its recipe. The objective stays Objective2.",

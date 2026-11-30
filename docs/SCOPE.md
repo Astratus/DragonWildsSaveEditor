@@ -32,7 +32,7 @@ None of the world edits have been tested in game (see [Tested status](#tested-st
 ## What it deliberately does NOT do
 
 - **No switches, levers, seals, doors or world events.** These are world-side state, and editing them can desync the world from your quests.
-- **No forward quest jumps.** You can only go *back* on the main questline. The game moves you forward, so rewards, cutscenes and world events happen for real.
+- **No forward quest jumps.** You can only go *back*, on the main questline and on the listed side quests. The game moves you forward, so rewards, cutscenes and world events happen for real.
 - **No arbitrary quest steps.** You can't set quest variables by hand or pick a step that isn't a known, verified checkpoint.
 - **No tutorial quests.** First Steps, Getting Started, Ratcatcher and Rune Mysteries depend on hidden hand-offs, start-area trigger volumes and one-time pickups. They are excluded.
 - **Almost no side quests.** Only the few listed under [Side quests](#side-quests-independent-revert-only) can be reverted. Side quests with world-side state, one-time pickups, tutorial ties or other quests depending on them are left out, and so is the side-quest progress a main-quest revert leaves behind.
@@ -63,14 +63,14 @@ What a revert does **not** undo: items, XP, recipes, journal entries and side-qu
 
 ## Side quests: independent, revert-only
 
-A few side quests can be stepped back, with the same verified checkpoints and confidence ratings as the main questline. They are listed only if their whole state is in their own quest record. That means no switches, doors, seals or world events, no one-time pickups needed to replay them, no tutorial ties, and no other quest (main or side) that depends on them.
+A few side quests can be stepped back, with the same verified checkpoints and confidence ratings as the main questline. They are listed only if all the state the quest *writes* is in its own quest record (A Room with a Garou also *reads* whether you have built a shelter around Caratacus, which is your own building in the world). That means no switches, doors, seals or world events, no one-time pickups needed to replay them, no tutorial ties, and no other quest (main or side) that depends on them.
 
 | Side quest | Checkpoints | Rating |
 |---|---|---|
 | A Room with a Garou | not started | very high |
 | A Melody Remembered | not started; box found, needs the ring; ring placed, needs the amulet | high |
 
-The one inference behind the A Melody Remembered rating: the jewellery box hides itself once the quest is done, and it is expected to show again after the revert (see [the research note](research/side_quests.md)).
+The one inference behind the A Melody Remembered rating: the jewellery box hides itself once the quest is done, and it is expected to show again after the revert. This only matters when you revert a completed quest. If the box did not reappear, the quest could not be continued (or, at "not started", started again), and the fix would be to restore the backup made before saving (see [the research note](research/side_quests.md)).
 
 When you revert a side quest:
 
@@ -126,6 +126,8 @@ These things are not known. Contributions with evidence are welcome.
 - Whether a few quest flags are first-pickup-only, or are set by level trigger volumes that aren't in the extracted data. These are the "inferred" parts of the **high** checkpoints.
 - Whether clearing old quest markers affects side-quest markers (they are expected to be recreated when the game next touches them).
 - Checkpoints *ahead* of the reference saves (late Black Knight's Fortress, Icthlarin's Little Helper, Regicide) are checked against the quest logic and wiki but not yet against a real save at that point.
+- Whether the A Melody Remembered jewellery box shows again after a *completed* quest is reverted (its visibility is read from the quest record by native code that wasn't traced). This is the inferred part of the high side-quest checkpoints.
+- What the game writes when no quest is tracked. Because of this, the editor refuses to reset the side quest you are tracking rather than clearing the tracked quest itself.
 
 **World save**
 - What any world edit does in game. For example, whether removing a defeated boss lets it respawn.

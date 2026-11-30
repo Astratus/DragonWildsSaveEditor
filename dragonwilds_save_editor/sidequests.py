@@ -146,6 +146,9 @@ def status(save, data, q, cp):
         if problem:
             return "disabled", problem
         return "available", "Revert available."
+    if cp["state"] == 0 and L.quest_state(save, q["quest_id"]) == 0:
+        # state 0 but with leftover values: not a checkpoint, and there is nothing to go back to
+        return "disabled", "The quest is already not started; there is nothing to revert."
     return "ahead", "Ahead of the quest. Play forward in game; the editor only reverts."
 
 

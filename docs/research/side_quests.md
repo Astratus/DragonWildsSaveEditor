@@ -14,6 +14,8 @@ Written 2026-11-29. This note backs `side_quests.json` and `sidequests.py`. Labe
 - **The fixture** `tests/fixtures/sample_character.json`, which keeps the quest records of the real reference save.
 - **Wiki:** https://dragonwilds.runescape.wiki/w/A_Room_With_A_Garou, https://dragonwilds.runescape.wiki/w/A_Melody_Remembered, https://dragonwilds.runescape.wiki/w/List_of_quests.
 
+Region labels (`region` in the data) come from each quest asset's `QuestRegion` (`EQuestRegion::Ghornfell` for both). The wiki names local areas instead: the Fractured Plains (A Room with a Garou) and the Stormtouched Highlands (A Melody Remembered).
+
 The write semantics are the ones confirmed in [checkpoints_flow.md](checkpoints_flow.md#write-semantics-confirmed-in-the-flows). `ModifyQuestInt` with no operator is a SET. Bools and locations are absent until something first writes them. An absent int reads as 0.
 
 ## Selection rule
@@ -75,7 +77,14 @@ The flow has 66 nodes and one entry tag, `QuestFlow.Entry.AMelodyRemebered`, use
 - **[C]** The Objectives map keys are `Objective1` ("…requires a specific ring.") and `Objective2` ("…requires a specific amulet."). The fixture holds the genuine "box found" record: state 1, `Objective1`, the single bool IntroDialogueDone, no ints, JewelleryBox=true. That is exactly what the intro writes.
 - **[C]** Both consumed items can be crafted: RECIPE_Trinket_Inspiring_Runecrafting and RECIPE_Trinket_Amulet_of_Magic. The latter comes from the "Softly Vibrating Orb" vestige, as the catalog shows. The wiki lists both recipes. No other quest consumes or requires them (QuestData item indexes).
 - **[C]** `BP_NPC_Jewellery_Box`: `NPCVisibilitySettings` = {QuestData Quest_AMelodyRemebered, VisibilityQuestBoolName `ItemsAdded`, `InvisibleWhenQuestBoolIsTrue`}. The box hides once the quest is done, and that is driven by the character's quest bool. Like the garou, its restore and replication hooks only refresh the indicator from the local player's quest state.
-- **[I]** After you revert a completed quest, the box shows again when the save loads, because ItemsAdded is gone. The re-evaluation is native code and not traced. It is safe either way: if the box stayed hidden, the quest would just stay where the revert put it.
+- **[I]** After you revert a completed quest, the box shows again when the save loads, because ItemsAdded is gone. The re-evaluation is native code and not traced. This only matters when the quest was completed; an in-progress quest never had ItemsAdded set.
+- **Worst case if the box does not reappear.** The save is not damaged, but the quest cannot be played:
+  - At `melody_not_started`, the quest can't be started again.
+  - At `melody_given` or `melody_ring_placed`, the quest is stuck in progress for good, with its marker pointing at an invisible box.
+  - The only remedy is restoring the backup made before the save (the pre-quest snapshot or the character's `.pyedit.bak`).
+  - The checkpoints' `inference` text, which the second confirmation shows, says so. The rating stays high because the risk is stated plainly and fully recoverable.
+- **[U]** `BP_NPC_Jewellery_Box` (like `BP_NPC_Elder_Garou`) overrides the native `OnRep_HasReceivedQuestItem`. The property belongs to the native NPC base class. Whether it is persisted in the world save, and whether this quest ever sets it (the flow only uses TakeItemFromPlayer), is untraced. The blueprint's own handler only refreshes the quest indicator.
+- **[C]** The wiki lists Dragon Slayer as the requirement for obtaining the amulet of Magic. That gates crafting the item, not the quest record. The revert does not touch Dragon Slayer, and a save that completed this quest already met it.
 - **[C]** QuestData.json: no other quest references Quest_AMelodyRemebered, its int, or the JewelleryBox location. The "Jewellery" hits in other quests are only item asset paths.
 - **[C]** The wiki confirms the steps: the box asks first for the inspiring ring of Runecrafting, then for the amulet of Magic, and rewards Ravanna's Ring.
 

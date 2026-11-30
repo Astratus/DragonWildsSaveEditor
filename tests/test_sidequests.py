@@ -36,13 +36,14 @@ def complete_melody(s):
                        {"QuestVariableName": "ItemsAdded", "QuestVariableValue": True}]
 
 
-def other_state(s, qid):
-    """Everything in the save except qid's record and its own map markers."""
+def other_state(s, quest):
+    """Everything in the save except this side quest's record and its OWN map markers (the
+    locations its checkpoints set), so a write to another quest's marker shows up as a diff."""
+    own = {loc for c in quest["checkpoints"] for loc in c["locations"]}
     d = copy.deepcopy(s.root)
     qp = d["GameProgress"]["QuestProgress"]
-    qp["Quests"] = [q for q in qp["Quests"] if q["QuestId"] != qid]
-    qp["QuestLocations"] = [x for x in qp["QuestLocations"]
-                            if x["QuestLocationId"] not in ("ElderGarou", "JewelleryBox")]
+    qp["Quests"] = [q for q in qp["Quests"] if q["QuestId"] != quest["quest_id"]]
+    qp["QuestLocations"] = [x for x in qp["QuestLocations"] if x["QuestLocationId"] not in own]
     return d
 
 
@@ -54,7 +55,9 @@ class SideQuestTests(unittest.TestCase):
         self.s = dw_save.SaveFile(self.path)
         self.main = L.load()
         self.d = SQ.load(main=self.main)
-        dw_save.game_is_running = lambda: False
+        patcher = mock.patch.object(dw_save, "game_is_running", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -103,14 +106,14 @@ class SideQuestTests(unittest.TestCase):
 
     def test_revert_garou_is_exact_and_touches_nothing_else(self):
         q, c = self.cp("garou_not_started")
-        before = other_state(self.s, GAROU)
+        before = other_state(self.s, q)
         lines = SQ.apply(self.s, self.d, q, c, main=self.main)
         self.assertTrue(any("map marker ElderGarou" in ln for ln in lines))
         self.assertEqual(L.find_quest(self.s, GAROU),
                          {"QuestId": GAROU, "QuestState": 0, "QuestObjective": "None",
                           "QuestInts": [], "QuestBools": []})
         self.assertEqual(L._location(self.s, "ElderGarou"), L.ABSENT)
-        self.assertEqual(other_state(self.s, GAROU), before)
+        self.assertEqual(other_state(self.s, q), before)
         self.assertEqual(SQ.current_checkpoint(self.s, q)["id"], "garou_not_started")
 
     def test_main_quest_untouched(self):
@@ -175,6 +178,33 @@ class SideQuestTests(unittest.TestCase):
         with self.assertRaises(L.QuestlineError):
             SQ.apply(self.s, self.d, q, c)
 
+    def test_tracked_quest_can_go_back_to_an_in_progress_checkpoint(self):
+        s = self.s
+        complete_melody(s)
+        L._qp(s)["QuestTracked"] = MELODY
+        q, c = self.cp("melody_given")
+        self.assertEqual(SQ.status(s, self.d, q, c)[0], "available")
+        SQ.apply(s, self.d, q, c, acknowledged=True)
+        self.assertEqual(SQ.current_checkpoint(s, q)["id"], "melody_given")
+        self.assertEqual(L._qp(s)["QuestTracked"], MELODY)            # tracking untouched
+        q, c = self.cp("melody_not_started")
+        self.assertEqual(SQ.status(s, self.d, q, c)[0], "disabled")  # but not reset while tracked
+
+    def test_not_started_with_stray_values_is_left_alone(self):
+        """State 0 with leftover bools is not a checkpoint; nothing is behind it, so nothing applies."""
+        rec = L.find_quest(self.s, GAROU)
+        rec.update({"QuestState": 0, "QuestObjective": "None",
+                    "QuestBools": [{"QuestVariableName": "IntroDialogueDone", "QuestVariableValue": True}]})
+        q, c = self.cp("garou_not_started")
+        self.assertIsNone(SQ.current_checkpoint(self.s, q))
+        self.assertEqual(SQ.position_text(self.s, q), "not started")
+        st, why = SQ.status(self.s, self.d, q, c)
+        self.assertEqual(st, "disabled")
+        self.assertIn("not started", why)
+        with self.assertRaises(L.QuestlineError):
+            SQ.apply(self.s, self.d, q, c)
+        self.assertEqual(L._vars(L.find_quest(self.s, GAROU), "QuestBools"), {"IntroDialogueDone": True})
+
     def test_missing_record_counts_as_not_started(self):
         qp = L._qp(self.s)
         qp["Quests"] = [x for x in qp["Quests"] if x["QuestId"] != MELODY]
@@ -196,7 +226,7 @@ class SideQuestTests(unittest.TestCase):
                     s = dw_save.SaveFile(self.path)
                     complete_melody(s)
                     self.assertEqual(SQ.status(s, self.d, q, c)[0], "available")
-                    others = other_state(s, q["quest_id"])
+                    others = other_state(s, q)
                     SQ.apply(s, self.d, q, c, acknowledged=True, main=self.main)
                     s.save()
                     s2 = dw_save.SaveFile(self.path)
@@ -209,7 +239,7 @@ class SideQuestTests(unittest.TestCase):
                     self.assertEqual(L._vars(rec, "QuestBools"), L._wanted_bools(c))
                     for loc, want in c["locations"].items():
                         self.assertEqual(L._location(s2, loc), want)
-                    self.assertEqual(other_state(s2, q["quest_id"]), others)
+                    self.assertEqual(other_state(s2, q), others)
                     applied += 1
         self.assertEqual(applied, 4)
 
@@ -274,6 +304,16 @@ class SideQuestsTabTests(unittest.TestCase):
         with mock.patch.object(self.T.messagebox, "askyesno", return_value=True):
             self.assertTrue(self.tab.apply_selected())
         self.assertEqual(L.quest_state(self.ctx.save, MELODY), 0)
+
+    def test_declining_first_confirmation_changes_nothing(self):
+        before = self.ctx.save.to_text()
+        for cid in ("garou_not_started", "melody_not_started"):
+            self.select(cid)
+            with mock.patch.object(self.T.messagebox, "askyesno", return_value=False) as ask:
+                self.assertFalse(self.tab.apply_selected())
+            self.assertEqual(ask.call_count, 1)                         # no second dialog either
+        self.assertEqual(self.ctx.save.to_text(), before)
+        self.assertFalse(self.ctx.needs_full_snapshot)
 
     def test_quest_row_cannot_be_applied(self):
         self.select(GAROU)
