@@ -414,10 +414,15 @@ class App:
         flag = self.ctx.experimental_enabled
         if flag.get() and confirm and not messagebox.askyesno(
                 "Experimental world edits",
-                "Enable experimental world edits?\n\nThese edits change parts of the world save that are "
-                "only partly understood and have not been tested in game. They may be ignored, undone "
-                "or misread by the game, or damage the world.\n\nClose the game first, and keep your own "
-                "backup of the Saved folder. Every world save is backed up and snapshotted first.",
+                "Enable experimental world edits?\n\nThis unlocks two World tab features:\n"
+                "- Settings: edit the focused world's name, password, crossplay, clock and difficulty. "
+                "Saving backs up and snapshots every world first.\n"
+                "- Ownership > Make a local copy: writes a NEW world file owned by the open character. "
+                "The original world is never changed.\n\n"
+                "Both change parts of the world save that are only partly understood and have not been "
+                "tested in game. They may be ignored, undone or misread by the game, or damage the world "
+                "or lock you out of chests.\n\nClose the game first, and keep your own backup of the "
+                "Saved folder.",
                 icon="warning", default=messagebox.NO, parent=self.root):
             flag.set(False)
         self.set_status("Experimental world edits %s." % ("enabled" if flag.get() else "disabled"))
@@ -432,6 +437,9 @@ class App:
             messagebox.showerror(APP_TITLE, "Could not open %s:\n\n%s" % (folder, e), parent=self.root)
 
     def _on_world_change(self):
+        if self.ctx.world_event == "created":   # a new world file was written (e.g. a local copy)
+            self.ctx.world_event = None
+            self._refresh_world_choices()
         self.update_title()
 
     # ---- item catalog -----------------------------------------------------------

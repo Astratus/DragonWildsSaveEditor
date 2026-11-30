@@ -1281,6 +1281,39 @@ class WorldFile:
         result["written"] = True
         return result
 
+    def save_as(self, dest, force=False):
+        """Write this world, with its pending edits, to a NEW file `dest` (never overwrites).
+
+        The opened file and this object stay untouched (edits remain pending in memory).
+        Refuses while the game runs (unless force) or if dest already exists. Verifies the
+        output like save() (full re-parse; only the recorded edits differ from the opened
+        bytes), creates dest exclusively, reads it back and re-checks it; on any failure
+        dest is removed again. Returns {"path", "size", "edits"}."""
+        dest = os.path.abspath(dest)
+        if os.path.exists(dest):
+            raise FileExistsError("%s already exists; pick a new file name." % dest)
+        if not force and _game_is_running():
+            raise RuntimeError("Dragonwilds is running; close the game before writing a world.")
+        new = self.to_bytes()
+        self._verify_new(self.validate_bytes(new))
+        f = open(dest, "xb")   # exclusive: never replaces an existing file
+        ok = False
+        try:
+            with f:
+                f.write(new)
+                f.flush()
+                os.fsync(f.fileno())
+            with open(dest, "rb") as f:
+                back = f.read()
+            if back != new:
+                raise OSError("read-back of %s does not match what was written" % dest)
+            self._verify_new(self.validate_bytes(back))
+            ok = True
+        finally:
+            if not ok:
+                os.remove(dest)   # only ever the file this call created
+        return {"path": dest, "size": len(new), "edits": len(self._expect) + len(self._cinf_expect)}
+
 
 # --------------------------------------------------------------------------
 # CLI
