@@ -93,3 +93,8 @@ Uses the world-settings `WorldFile.set_custom_info()` for INFO/CINF edits; added
   value block (u32 n, offsets, u32 length, data) in key order; `GUID_A..D` are the four u32s of
   `WorldSaveSettings/WorldSaveGuid`; the owner, object-owner and visitor fields listed in
   world_ownership.md.
+## Containers (2026-11-29)
+- Added `WorldObject.location` (CORA translation) and a read-only `containers` CLI subcommand.
+- Sources: this module, the project's notes and `save.py`, plus fresh private temp copies of
+  World A, World B and World A's `.backup`, probed read-only. Third-party tools' code was
+  again not opened. Findings and sources: [containers.md](containers.md).

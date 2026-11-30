@@ -223,6 +223,13 @@ class WorldTab(ttk.Frame):
         self.btn_local.pack(side="left")
         self.owner_status = tk.StringVar()
         ttk.Label(b, textvariable=self.owner_status).pack(side="left", padx=8)
+        # Containers (chests and other storage; its own module and refresh)
+        try:
+            from .containers_tab import ContainersFrame
+            self.containers = ContainersFrame(nb, self.ctx)
+        except Exception as e:   # fail soft: the rest of the World tab still works
+            self.containers = ttk.Label(nb, text="The Containers view could not be loaded: %s" % e)
+        nb.add(self.containers, text="Containers")
 
         # Cached characters
         f = ttk.Frame(nb, padding=6)

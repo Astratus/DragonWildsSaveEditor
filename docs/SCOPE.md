@@ -28,7 +28,6 @@ Target: RuneScape: Dragonwilds build 1.0.2.x, character save `Version` 86.
 - Change or remove a world progress tag value.
 - **Lodestones (experimental):** list the world's fast-travel lodestones, and activate or remove the four fixed world lodestones. Player-built lodestones are read-only: build or demolish them in game.
 - **World settings (experimental, World > Settings):** view the world's name, password, crossplay flag, in-game time of day, difficulty mode and custom difficulty values. Editing requires **Options > Enable experimental world edits**, which is off at every start.
-  - That option currently gates exactly two things: the world settings edits on this sub-tab and the **local copy** on the Ownership sub-tab (below). The existing boss, progress-tag and lodestone edits are not gated by it yet.
   - Settings stored twice (in the world's header table and in its `WorldSaveSettings`) are edited in both copies, so the copies stay consistent.
   - The world name is changed, but not the file name or the internal slot name.
   - The password is shown masked and is never logged.
@@ -41,6 +40,9 @@ Target: RuneScape: Dragonwilds build 1.0.2.x, character save `Version` 86.
 - **Local copy (experimental, needs Options > Enable experimental world edits):** bring a world home from a dedicated server or a friend's game by writing a **new** world file owned by your player ID and the open character. The original file is never changed. Optionally, the chests, personal chest and bed claim of one other character move to the open character. See [research/world_ownership.md](research/world_ownership.md).
 
 Switching a world between Standard and Custom difficulty is **not** offered. Another tool's two-byte switch is reported to break chest and totem ownership, and the cause could not be established, so the editor only detects the damage it leaves behind.
+- **Containers (experimental):** list every chest, crate, loot chest and crafting-station inventory with its location, and view its contents. With **Options > Enable experimental world edits** on (off at every start, warns when turned on), edit built storage and loot chests: change stack counts (capped at the item's stack size), repair gear, remove items and add catalog items into free slots within the slot count known from real saves. Only the container's inventory JSON is rewritten, in the game's exact format; ownership, lock, name and loot-state fields are never touched. Station inventories are read-only because the game keeps several copies of them, and so is the Dowdun Reach buried lever (a quest mechanism that also has an inventory). Loot chests: the game may reset or refill them when they respawn and may ignore or drop added items (`AllowAdds` is false; its meaning is unknown); the first loot-chest edit of a session asks for confirmation. Details: [research/containers.md](research/containers.md).
+
+**Options > Enable experimental world edits** is off at every start and warns (default No) when you turn it on. It gates exactly these edits: the world settings (World > Settings), the local copy (World > Ownership) and the container edits (World > Containers: count, repair, remove, add). Viewing never needs it. It does **not** gate the older defeated-boss, progress-tag and lodestone edits, which confirm each change on their own.
 
 None of the world edits have been tested in game (see [Tested status](#tested-status)).
 
@@ -180,6 +182,7 @@ These things are not known. Contributions with evidence are welcome.
   - That the stored time counts in-game minutes from midnight of day 0. This is inferred, not confirmed.
   - Whether chest respawn timers and world-event timestamps react badly to a changed clock. Moving it back could put them in the future, so the editor only moves it forward.
   - Whether an edited password or crossplay flag takes effect.
+- Container capacities (not stored in the save; the editor only uses slots it has seen used), whether the game accepts items added to loot chests, and whether a respawning loot chest overwrites edited contents.
 
 ## Tested status
 
@@ -199,5 +202,6 @@ These things are not known. Contributions with evidence are welcome.
 | Lodestones (activate/remove) | _TBD_ | _not yet tested_ | |
 | World settings (name, password, crossplay, clock, custom values) | _TBD_ | _not yet tested_ | |
 | Local copy of a server world | _TBD_ | _not yet tested_ | |
+| Containers (chest edits) | _TBD_ | _not yet tested_ | |
 | Map (fog, urns, burrows) | _TBD_ | _not yet tested_ | |
 | Characters (duplicate, rename, delete, import) | _TBD_ | _not yet tested_ | |

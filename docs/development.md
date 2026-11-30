@@ -155,10 +155,11 @@ The world-save reader has a read-only command line (`info`, `bosses`, `tags`, `o
 ```powershell
 python -m dragonwilds_save_editor.spud "MyWorld.sav" info
 python -m dragonwilds_save_editor.spud "MyWorld.sav" selftest
+python -m dragonwilds_save_editor.spud "MyWorld.sav" containers [filter] [--items] [--all]   # chests (read only)
 python -m dragonwilds_save_editor.lodestones "MyWorld.sav"          # table; add --json for JSON
 ```
 
-World edits (removing a defeated boss, changing a progress tag, activating a fixed lodestone, world settings) are made through the GUI, in memory on a `spud.WorldFile`, and written by `WorldFile.save()`: it refuses while the game runs and if the file changed on disk, snapshots all character and world saves, backs up the `.sav`, writes a temporary file, re-parses it and then replaces the original.
+World edits (removing a defeated boss, changing a progress tag, activating a fixed lodestone, world settings, container edits through `containers.py`) are made through the GUI, in memory on a `spud.WorldFile`, and written by `WorldFile.save()`: it refuses while the game runs and if the file changed on disk, snapshots all character and world saves, backs up the `.sav`, writes a temporary file, re-parses it and then replaces the original.
 
 `WorldFile.save(clear_spud_cache=True)` then also clears `Saved\SpudCache` (the GUI asks first, default No, and only for a live world in the game's `SaveGames` folder; `AppContext.write_world()` also ignores the request for a copy elsewhere) through `spud.move_spud_cache()`: it *moves* the entries directly inside that folder into `<snapshot>\SpudCache` (or `<backups>\spudcache_<stamp>\SpudCache` without a snapshot), never deletes anything, skips links and junctions and anything that resolves outside the folder, keeps the folder itself, moves nothing while the game is running (no override), and reports locked files instead of failing. A problem there never undoes the world write; it is reported in the result's `spud_cache` entry. There is no world-writing command line, so the CLI has no SpudCache option.
 
@@ -185,6 +186,7 @@ dragonwilds_save_editor/     the application package
   lodestones.py              world lodestones: list; activate/remove the four fixed ones (experimental)
   world_settings.py          world name, password, crossplay, clock, difficulty (experimental; both copies)
   ownership.py               world/object ownership (read-only), difficulty-field checks, local copy (experimental)
+  containers.py              chest/container inventories in a world save: list, view, edit (experimental)
   map.py                     fog of war, Sanguine Urns and kebbit burrows in the character save
   questline.py               the linear, revert-only main-quest checkpoint engine
   sidequests.py              revert-only side-quest checkpoints (reuses questline.py's helpers)

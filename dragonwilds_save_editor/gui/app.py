@@ -24,6 +24,21 @@ from .context import (AppContext, find_default_world, spud_cache_question, spud_
 APP_TITLE = "Dragonwilds Save Editor"
 SAVE_DIR = os.path.join(paths.game_saved_dir(), "SaveCharacters")
 SMOKE_TEST = os.environ.get("DW_SMOKE_TEST") == "1"
+# Options > Enable experimental world edits: the one warning, listing everything the flag gates.
+EXPERIMENTAL_WARNING = (
+    "Enable EXPERIMENTAL world edits?\n\n"
+    "This unlocks editing in these World tab features:\n"
+    "- Settings: the focused world's name, password, crossplay flag, clock and custom difficulty values.\n"
+    "- Ownership > Make a local copy: writes a NEW world file owned by the open character. The "
+    "original world is never changed.\n"
+    "- Containers: the contents of chests and other containers.\n\n"
+    "It does NOT gate the World tab's older boss, progress-tag and lodestone edits, which ask for "
+    "confirmation one by one.\n\n"
+    "These features change parts of the world save that are only partly understood and have not been "
+    "tested in game. The game may ignore, undo or misread them, a damaged world could stop loading, "
+    "and you could be locked out of chests.\n\n"
+    "Edits stay in memory until you save the world; saving first snapshots every character and world "
+    "save and backs up the file. Close the game first, and keep your own backup of the Saved folder.")
 RO_BG, RO_FG = "#fde7e9", "#8a1c1c"    # read-only (version warning) banner
 
 # (tab label, module relative to this package, class name)
@@ -511,15 +526,7 @@ class App:
         flag = self.ctx.experimental_enabled
         if flag.get() and confirm and not messagebox.askyesno(
                 "Experimental world edits",
-                "Enable experimental world edits?\n\nThis unlocks two World tab features:\n"
-                "- Settings: edit the focused world's name, password, crossplay, clock and difficulty. "
-                "Saving backs up and snapshots every world first.\n"
-                "- Ownership > Make a local copy: writes a NEW world file owned by the open character. "
-                "The original world is never changed.\n\n"
-                "Both change parts of the world save that are only partly understood and have not been "
-                "tested in game. They may be ignored, undone or misread by the game, or damage the world "
-                "or lock you out of chests.\n\nClose the game first, and keep your own backup of the "
-                "Saved folder.",
+                EXPERIMENTAL_WARNING,
                 icon="warning", default=messagebox.NO, parent=self.root):
             flag.set(False)
         self.set_status("Experimental world edits %s." % ("enabled" if flag.get() else "disabled"))

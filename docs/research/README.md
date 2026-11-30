@@ -37,6 +37,7 @@ Where a note says "(working file, not included)", it refers to a flow dump, scri
 | [gamedata_provenance.md](gamedata_provenance.md) | Provenance of the read-only game-data reader (`gamedata/`): the format sources (CUE4Parse as a reference, no code), what was verified against the game's bytes, how the native class schemas were inferred, and the world-level layouts used to verify the map and lodestone data. |
 | [world_settings.md](world_settings.md) | Where a world's name, password, crossplay flag, clock, difficulty mode and custom difficulty values live (header table and WorldSaveSettings), the sources used, and the editor's rules for the experimental Settings sub-tab. |
 | [world_ownership.md](world_ownership.md) | Where a world's owner and object owners are stored, what the experimental server-to-local copy changes, and why the Standard/Custom mode flip is only detected, not offered. |
+| [containers.md](containers.md) | Chest and container inventories in world saves: where the JSON lives, its exact layout, capacity bounds, object locations, and the ownership/lock fields the editor never writes. Backs the World tab's Containers view. |
 | [spud_cleanroom.md](spud_cleanroom.md) | The clean-room log for `spud.py`, the world-save reader: what was read, what was deliberately not opened, and the format facts verified on real files. |
 
 ## Using these notes

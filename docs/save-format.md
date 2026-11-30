@@ -1,7 +1,7 @@
 # Character save format
 
 This page describes the RuneScape: Dragonwilds **character** save (`SaveCharacters\<CharacterName>.json`) as far as the community understands it, and how to edit it without breaking it.
-It applies to save `Version` 86 (patch 1.0.1 and later); the editor opens saves with any other `Version` read-only ([SCOPE.md](SCOPE.md#safety-model)). World saves (`SaveGames\<WorldName>.sav`) use a different, binary format (SPUD) and are not covered here; see [research/world_save_survey.md](research/world_save_survey.md) for what is known about them.
+It applies to save `Version` 86 (patch 1.0.1 and later); the editor opens saves with any other `Version` read-only ([SCOPE.md](SCOPE.md#safety-model)). World saves (`SaveGames\<WorldName>.sav`) use a different, binary format (SPUD) and are not covered here; see [research/world_save_survey.md](research/world_save_survey.md) for what is known about them. The one exception is [chest and container inventories](#containers-in-world-saves), which world saves store as JSON in this same format.
 
 Jagex does not document this format. Everything below was worked out from real saves and cross-checked against other community editors, so treat it as best current knowledge rather than a specification.
 
@@ -16,6 +16,7 @@ Jagex does not document this format. Everything below was worked out from real s
 - [Fields to leave alone](#fields-to-leave-alone)
 - [Is editing detected?](#is-editing-detected)
 - [Safe editing procedure](#safe-editing-procedure)
+- [Containers in world saves](#containers-in-world-saves)
 - [Data files](#data-files)
 
 ## Identifiers
@@ -162,6 +163,26 @@ Researched on 2026-11-24:
 3. Edit only the fields described above, and keep the formatting exactly as described.
 4. Check that the result parses as JSON before writing it.
 5. Better still, use the editor or its command-line tool (see [development.md](development.md#command-line-tool)), which backs up, checks for the running game, keeps the formatting and verifies the write.
+
+## Containers in world saves
+
+Chests, crates, loot chests and crafting stations in a world save keep their items as a JSON string (a SPUD String property named `JsonInventory` inside an inventory component). The JSON uses the item entries and formatting described above, with its own top-level layout:
+
+```text
+{
+	"Version": 86,
+	"<slot>": { item entry },        # slots ascending, from 0
+	"MaxSlotIndex": <highest occupied slot, -1 when empty>,
+	"AllowAdds": false               # loot and buried chests only
+}
+```
+
+- `MaxSlotIndex` is always the highest occupied slot (it shrinks when items are removed), unlike the character save's fixed value.
+- The number of slots is not stored. Known lower bounds: small chest 32, chest 47, iron chest 64, crate 9.
+- Crafting stations store the same inventory two or three times (separate component properties and a `CustomSaveData` JSON); editing only one copy is not safe.
+- Leave the container's ownership, lock and name fields (`OwnershipComponent/*`, `Owner*`, `NameSetterStr`, `CustomName`) and loot-chest state (`ChestState`, respawn fields) alone.
+
+Full details: [research/containers.md](research/containers.md).
 
 ## Data files
 
