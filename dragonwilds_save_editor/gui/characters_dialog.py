@@ -6,8 +6,9 @@ imports them through dragonwilds_save_editor.characters, which refuses while the
 snapshots all saves first and verifies every write (see that module's docstring).
 
 Version guard: like the app's Save, a write of a save whose Version (or installed game) the editor
-doesn't support is refused unless the user chooses "I understand, allow editing anyway" (the same
-per-session override as the app's red banner, ctx.allow_unsupported_editing()).
+doesn't support is refused unless the user chooses "Allow saving anyway". As with the app's red
+banner, that acknowledges exactly the problems shown (ctx.acknowledged_problems, this session only);
+a file with a different problem asks again.
 
 The open character (ctx.save) is protected: renaming, deleting or replacing it is refused while
 it has unsaved changes; afterwards the editor reopens it under its new name, or closes it.
@@ -161,11 +162,14 @@ class CharactersDialog(tk.Toplevel):
         return False
 
     def _run(self, what, fn, *args, version_checked=True, **kw):
-        """Call fn. On GameRunningError ask to retry with force=True; on UnsupportedVersionError
-        offer the app's per-session "allow editing anyway" and retry with allow_unsupported=True.
-        Other errors are shown. Returns fn's result, or None if it failed or was cancelled."""
-        if version_checked and getattr(self.ctx, "allow_unsupported", False):
-            kw["allow_unsupported"] = True
+        """Call fn. On GameRunningError ask to retry with force=True. On UnsupportedVersionError,
+        retry with allow_unsupported=True if the user already acknowledged every one of its
+        problems this session (ctx.acknowledged_problems, the app's per-problem "Allow saving
+        anyway"); otherwise ask, and on Yes acknowledge exactly those problems. Other errors are
+        shown. Returns fn's result, or None if it failed or was cancelled."""
+        acked = getattr(self.ctx, "acknowledged_problems", None)
+        if acked is None:
+            acked = self.ctx.acknowledged_problems = set()
         while True:
             try:
                 return fn(*args, **kw)
@@ -177,15 +181,20 @@ class CharactersDialog(tk.Toplevel):
                     return None
                 kw["force"] = True
             except dw_chars.UnsupportedVersionError as e:
-                if not version_checked or not messagebox.askyesno(
-                        TITLE, "%s\n\nI understand, allow editing anyway, for this session only?\n\nThe "
-                        "editor may not understand this file correctly, and saving could damage it. A "
-                        "backup is still made before every write; keep your own backup of the Saved "
-                        "folder too." % e, icon="warning", default="no", parent=self):
-                    self.ctx.status("%s cancelled: unsupported save version." % what)
+                problems = list(getattr(e, "problems", None) or [str(e)])
+                if not version_checked:
+                    messagebox.showerror(TITLE, "%s failed:\n\n%s" % (what, e), parent=self)
                     return None
-                if hasattr(self.ctx, "allow_unsupported_editing"):
-                    self.ctx.allow_unsupported_editing()
+                if not all(p in acked for p in problems):
+                    if not messagebox.askyesno(
+                            TITLE, "Allow saving anyway, for this session only?\n\n- %s\n\nThe editor may "
+                            "not understand this file correctly, and saving could damage it. A backup is "
+                            "still made before every write; keep your own backup of the Saved folder too."
+                            % "\n- ".join(problems), icon="warning", default="no", parent=self):
+                        self.ctx.status("%s cancelled: unsupported save version." % what)
+                        return None
+                    acked.update(problems)
+                    self.ctx.status("Saving allowed for this session despite the version warning.")
                 kw["allow_unsupported"] = True
             except dw_chars.CharacterExistsError:
                 raise

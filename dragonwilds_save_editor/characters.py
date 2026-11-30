@@ -49,7 +49,7 @@ Safety (every operation that writes into the character folder)
    snapshotted too); anything else is refused, so no arbitrary folder is ever copied.
 2. Refuses while the game is running (save.GameRunningError) unless force=True.
 3. Refuses, unless allow_unsupported=True (dwsave: --force-unsupported; the app: its
-   per-session "allow editing anyway"), when the save written, or the installed game, is not a
+   per-problem, per-session "Allow saving anyway"), when the save written, or the installed game, is not a
    version the editor supports (compat.UnsupportedVersionError). Delete and export only move or
    copy bytes and are not version-checked.
 4. Snapshots all character and world saves first (save.snapshot_game_saves, label
@@ -317,13 +317,16 @@ def check_folder(folder):
 
 
 def check_version(root, allow_unsupported=False):
-    """Raise compat.UnsupportedVersionError if root (or the installed game) is unsupported."""
+    """Raise compat.UnsupportedVersionError if root (or the installed game) is unsupported. The
+    exception's ``problems`` lists compat's reasons, so a GUI can acknowledge them one by one."""
     if allow_unsupported:
         return
     problems = compat.character_problems(root)
     if problems:
-        raise UnsupportedVersionError(
+        err = UnsupportedVersionError(
             " ".join(problems) + " Not written (dwsave: --force-unsupported writes anyway).")
+        err.problems = list(problems)
+        raise err
 
 
 def _has_files(folder):

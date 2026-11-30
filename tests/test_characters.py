@@ -689,17 +689,31 @@ class DialogTests(_CharsCase):
         shutil.copyfile(H.SAMPLE_V83, v83)
         with mock.patch.object(messagebox, "askyesno", return_value=False) as ask:
             self.assertIsNone(self.dlg.import_file(v83))
-        self.assertIn("allow editing anyway", ask.call_args[0][1])
-        self.assertFalse(self.ctx.allow_unsupported)
+        self.assertIn("Allow saving anyway", ask.call_args[0][1])
+        self.assertFalse(self.ctx.acknowledged_problems)
         self.assertEqual(self.files(), ["SampleHero#1.json"])
         with mock.patch.object(messagebox, "askyesno", return_value=True):
             r = self.dlg.import_file(v83)
         self.assertTrue(os.path.isfile(r.path))
-        self.assertTrue(self.ctx.allow_unsupported, "the app's per-session override is set")
-        # With the session override on, no more questions.
+        problem = C.compat.save_version_problem(self.load(v83).root)
+        self.assertEqual(self.ctx.acknowledged_problems, {problem}, "exactly that problem is acknowledged")
+        # The same problem is not asked again this session...
         self.dlg.select_path(r.path)
         with mock.patch.object(messagebox, "askyesno", side_effect=AssertionError("asked")):
             self.assertTrue(self.dlg.duplicate_selected(new_name="Oldie"))
+        # ...but a different problem (another Version) is.
+        v99 = self.write_variant(os.path.join(self.dir, "v99.json"), char_guid=C.new_char_guid(), Version=99)
+        with mock.patch.object(messagebox, "askyesno", return_value=False) as ask:
+            self.assertIsNone(self.dlg.import_file(v99))
+        self.assertIn("99", ask.call_args[0][1])
+        self.assertEqual(len(self.ctx.acknowledged_problems), 1)
+
+    def test_acknowledged_in_app_covers_character_operations(self):
+        v83 = os.path.join(self.dir, "old.json")
+        shutil.copyfile(H.SAMPLE_V83, v83)
+        self.ctx.acknowledged_problems.add(C.compat.save_version_problem(self.load(v83).root))
+        with mock.patch.object(messagebox, "askyesno", side_effect=AssertionError("asked")):
+            self.assertTrue(self.dlg.import_file(v83))
 
     def test_duplicate_keeps_nonstrict_name(self):
         odd = self.write_variant(os.path.join(self.chars, "Bob_#1.json"), char_name="Bob_",
