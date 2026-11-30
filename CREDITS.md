@@ -49,7 +49,11 @@ These projects helped while the editor was built. Their data was used only to ve
 - **RSDWArchive, [RSDWTools](https://github.com/RSDWArchive/RSDWTools)**: its item catalog (stack sizes, inventory tabs) and recipe
   and spell lists, used to check the generated catalog.
 - **haithemobeidi, [RSDragonWilds-WorldEditor](https://github.com/haithemobeidi/RSDragonWilds-WorldEditor)**:
-  save-format documentation (SAVE_FORMAT.md, including the SpudCache tip) and `guid_map.json`, used to cross-check item IDs.
+  save-format documentation (SAVE_FORMAT.md, including the SpudCache tip; DRAGONWILDS_SAVE_FORMAT_GUIDE.md and
+  BUGS.md, read as prose for the world settings and ownership work) and `guid_map.json`, used to cross-check item IDs.
+- **B1GM4NT1NGS, [RSDRagonwilds-Server-to-local-coverter](https://github.com/B1GM4NT1NGS/RSDRagonwilds-Server-to-local-coverter)**:
+  its README, read as prose, described what turning a server world into a local one involves; it informed the
+  experimental local copy. Its code was not opened.
 - **Elleandria, [RS-Dragonwilds-Editor](https://github.com/Elleandria/RS-Dragonwilds-Editor)**
 - **KevinStillman, [dragonwilder](https://github.com/KevinStillman/dragonwilder)**
 - **TatsumaYakoshi, [DragonWilds-Ultra](https://github.com/TatsumaYakoshi/DragonWilds-Ultra)**

@@ -56,6 +56,16 @@ was not used.
 - Added to spud during integration: `WorldFile.original` and `WorldFile.changed_on_disk()`.
 - The old behavioural tests were re-expressed against spud in `tests/test_world_edits.py`.
 
+## Version guard and SpudCache (2026-11-29/30)
+- Added `KNOWN_ENGINE_VERSION` (the UE4/UE5 file versions, 522/1017, in the level headers of the real saves
+  the reader was written against), `WorldFile.engine_versions()` and `WorldFile.unsupported_reason()`, and the
+  `allow_unsupported` argument of `WorldFile.save()` (later also of `save_as()`), for `compat.py`'s read-only mode.
+- Added `SPUD_CACHE_DIR`, `spud_cache_files()`, `move_spud_cache()` and `spud_cache_summary()`, and
+  `WorldFile.save(clear_spud_cache=...)`: the reversible move of `Saved\SpudCache` into the save's snapshot.
+- Sources: only this module, the project's own notes and the level headers of the private temp copies of
+  World A and World B (read-only). The SpudCache behaviour was taken from the project's earlier notes (which
+  cite haithemobeidi's SAVE_FORMAT.md tip, prose only). No third-party code was opened.
+
 ## World settings (2026-11-30)
 - Added `WorldFile.set_custom_info()` / `encode_custom_info()` (INFO/CINF edits) and CINF value checks in
   `_verify_new`, for `world_settings.py`.

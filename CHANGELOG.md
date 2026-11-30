@@ -12,20 +12,24 @@ Every 0.x release is published as a GitHub **pre-release**. In-game testing is l
 ### Added
 
 - **Run summary** (Character tab, and `dwsave summary` on the command line): a read-only overview of the open character and, if one is focused, its world. It never changes a file, keeps local paths out of its output and fails soft on damaged data.
-- **Side Quests** tab, after Main Quest: revert A Room with a Garou and A Melody Remembered to an earlier, verified checkpoint, for example to replay them. Revert-only, like the main questline; only that quest's records change, and saving first snapshots all character and world saves. The side-quest engine reuses the main questline's helpers.
+- **Side Quests** tab, after Main Quest: revert A Room with a Garou and A Melody Remembered to an earlier, verified checkpoint, for example to replay them. Revert-only, like the main questline; only that quest's records change, and saving first snapshots all character and world saves.
 - **SpudCache move-on-save:** when you save a world edit to a live world in the game's own `SaveGames` folder and `Saved\SpudCache` has files, the editor asks whether to clear it (default No). Clearing *moves* the files into that save's snapshot folder, never deletes them, and does nothing while the game is running. Copies outside the game folder never touch the cache.
 - **Read-only mode for unsupported versions:** a character save whose `Version` is not 86, a world with level data from a newer game engine, or an installed game newer than 1.0.2.x opens read-only behind a red banner. **Allow saving anyway...** acknowledges exactly the problems shown, for this session only. On the command line, `dwsave` refuses to write in these cases unless you pass `--force-unsupported`.
 - **Character management** (**Characters...** in the Character toolbar row, **File > Manage characters...**, and `dwsave chars`): list, duplicate, rename, delete, export and import character files. Delete moves the save to the editor's backups folder; duplicates and "import as a copy" get a fresh character GUID. Every change first snapshots all character and world saves.
 - **World > Settings** (experimental): view the focused world's name, password (masked), crossplay flag, time of day, difficulty mode and custom difficulty values, and edit them with the experimental toggle on. Custom values can only be edited in a world that is already Custom.
-- **World > Ownership:** see who owns the world and which characters own its chests, personal chests and bed claims, with a warning if the difficulty fields look damaged. **Experimental local copy:** from a copy of a dedicated-server or friend's world you already have, write a **new** local world file owned by your character; the original is never changed, the copy is refused while the world is open read-only, and the editor never connects to, hosts, joins or changes a live session or server. Switching a world between Standard and Custom difficulty is deliberately not offered, because it is reported to break chest and totem ownership.
-- **World > Containers** (experimental): list every chest, crate, loot chest and station with its location, search by name or item, and view its contents. With the experimental toggle on, change stack counts, repair gear, remove items and add catalog items in built storage and loot chests. Ownership and locks are never changed; station inventories are view-only.
+- **World > Ownership** (read-only view): see who owns the world and which characters own its chests, personal chests and bed claims, with a warning if the difficulty fields look damaged.
+- **Experimental local copy** (World > Ownership): from a copy of a dedicated-server or friend's world you already have, write a **new** local world file owned by your character. The original is never changed, the copy is refused while the world is open read-only, and the editor never connects to, hosts, joins or changes a live session or server. Switching a world between Standard and Custom difficulty is deliberately not offered ([why](docs/SCOPE.md#no-difficulty-mode-switching)).
+- **World > Containers** (experimental): list every chest, crate, loot chest and station with its location, search by name or item, and view its contents. With the experimental toggle on, change stack counts, repair gear, remove items and add catalog items in built storage and loot chests. Ownership and locks are never changed; station inventories are view-only. `python -m dragonwilds_save_editor.spud "MyWorld.sav" containers` lists them from the command line (read-only).
 - **World > Advanced browser** and **World > Stations / weather / events** (experimental): browse every object and property of the world with its type, and see crafting-station, weather and world-event data decoded. With the experimental toggle on, edit raw values and make validated JSON edits of weather and world-event data; quest-related state, ownership fields and the lodestone registry warn and ask twice. Station data stays view-only.
 - **Options > Enable experimental world edits:** one app-wide toggle, off at every start, that warns (default No) when you turn it on. It gates the world Settings edits, the Ownership local copy, the Containers edits and the Advanced browser / Stations / weather / events edits. The older boss, progress-tag and lodestone edits are not gated by it; they still confirm each change on their own.
 
 ### Changed
 
 - Version 83 character saves (and any other `Version` than 86) now open read-only instead of being editable; use **Allow saving anyway...** or `--force-unsupported` to write them anyway.
-- `SaveFile.save()` reads the file back after it is moved into place and checks it against what was written, through the shared write helpers also used by character management.
+- Character saves are now read back and checked once more after they are written into place.
+- Restoring a world backup now offers (default No) to move `Saved\SpudCache` aside, instead of telling you to delete it by hand.
+- The World tab's sub-tabs are reordered (Settings, Ownership, Containers first; the diagnostic views last), and those whose edits need the experimental toggle are marked "(experimental)".
+
 ## [0.1.0] - 2026-11-26
 
 **Pre-release.** First public build. In-game testing has been limited, so back up your whole `%LOCALAPPDATA%\RSDragonwilds\Saved` folder before you save any edit.
@@ -57,4 +61,5 @@ Every 0.x release is published as a GitHub **pre-release**. In-game testing is l
 - The exe is not code-signed, so Windows SmartScreen and some antivirus products may warn about it. See the release notes for how to verify the download.
 - Steam Cloud can overwrite local edits. Don't save while the game is running.
 
+[Unreleased]: https://github.com/Astratus/DragonWildsSaveEditor/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/Astratus/DragonWildsSaveEditor/releases/tag/v0.1.0
