@@ -72,3 +72,21 @@ was not used.
   World A) in a private temp folder, probed read-only with throwaway scripts.
 - Not opened: the source code of those two tools or any other third-party Dragonwilds tool.
 - Details: [world_settings.md](world_settings.md).
+
+## World ownership (2026-11-29/30)
+Uses the world-settings `WorldFile.set_custom_info()` for INFO/CINF edits; added
+`WorldFile.save_as()` and the new module `ownership.py`; details in
+[world_ownership.md](world_ownership.md).
+- Sources read: prose only. The README of B1GM4NT1NGS/RSDRagonwilds-Server-to-local-coverter,
+  BUGS.md and `docs/DRAGONWILDS_SAVE_FORMAT_GUIDE.md` of haithemobeidi/RSDragonWilds-WorldEditor
+  (fetched as rendered pages and summarised; no source file of either repo was opened). The
+  project's own `spud.py`, `gui/context.py`, `gui/app.py`, `gui/world_tab.py` and tests.
+- Real saves: the two local worlds, their game `.backup` files, an older copy of World A and
+  one character save, copied into a fresh private temp folder and probed read-only there.
+- Not opened: any source code of OogaBoogaCode/RSDWSaveEditor,
+  haithemobeidi/RSDragonWilds-WorldEditor (including `parser.py`, named in its BUGS.md),
+  B1GM4NT1NGS/RSDRagonwilds-Server-to-local-coverter or any other third-party Dragonwilds tool.
+- Format facts verified on the real files: CINF = u32 n + n FString keys + a PROP-shaped
+  value block (u32 n, offsets, u32 length, data) in key order; `GUID_A..D` are the four u32s of
+  `WorldSaveSettings/WorldSaveGuid`; the owner, object-owner and visitor fields listed in
+  world_ownership.md.

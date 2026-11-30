@@ -26,7 +26,7 @@ Target: RuneScape: Dragonwilds build 1.0.2.x, character save `Version` 86.
 - Change or remove a world progress tag value.
 - **Lodestones (experimental):** list the world's fast-travel lodestones, and activate or remove the four fixed world lodestones. Player-built lodestones are read-only: build or demolish them in game.
 - **World settings (experimental, World > Settings):** view the world's name, password, crossplay flag, in-game time of day, difficulty mode and custom difficulty values. Editing requires **Options > Enable experimental world edits**, which is off at every start.
-  - That option currently gates exactly the world settings edits on this sub-tab. Other experimental world features will add themselves to it as they arrive. The existing boss, progress-tag and lodestone edits are not gated by it yet.
+  - That option currently gates exactly two things: the world settings edits on this sub-tab and the **local copy** on the Ownership sub-tab (below). The existing boss, progress-tag and lodestone edits are not gated by it yet.
   - Settings stored twice (in the world's header table and in its `WorldSaveSettings`) are edited in both copies, so the copies stay consistent.
   - The world name is changed, but not the file name or the internal slot name.
   - The password is shown masked and is never logged.
@@ -35,6 +35,10 @@ Target: RuneScape: Dragonwilds build 1.0.2.x, character save `Version` 86.
   - The game's own `.sav.backup` copy isn't updated, so it keeps the old name and password.
   - The difficulty mode is read-only. Custom difficulty values can only be edited in a world that is already Custom. For a Standard world they are shown read-only, because switching between Standard and Custom is reported to break ownership of chests and totems. The mode is shown as "Custom (code 3, inferred)" because the code for Custom is inferred.
   - Only the type of a value is checked, because the valid ranges are unknown. Details: [research/world_settings.md](research/world_settings.md).
+- **Ownership:** see who owns the world (the player ID), which characters own its chests, personal chests and bed claims, and the world's difficulty fields, with a warning if they are inconsistent (read-only).
+- **Local copy (experimental, needs Options > Enable experimental world edits):** bring a world home from a dedicated server or a friend's game by writing a **new** world file owned by your player ID and the open character. The original file is never changed. Optionally, the chests, personal chest and bed claim of one other character move to the open character. See [research/world_ownership.md](research/world_ownership.md).
+
+Switching a world between Standard and Custom difficulty is **not** offered. Another tool's two-byte switch is known to break chest and totem ownership, and the cause could not be established, so the editor only detects the damage it leaves behind.
 
 None of the world edits have been tested in game (see [Tested status](#tested-status)).
 
@@ -45,7 +49,7 @@ None of the world edits have been tested in game (see [Tested status](#tested-st
 - **No arbitrary quest steps.** You can't set quest variables by hand or pick a step that isn't a known, verified checkpoint.
 - **No tutorial quests.** First Steps, Getting Started, Ratcatcher and Rune Mysteries depend on hidden hand-offs, start-area trigger volumes and one-time pickups. They are excluded.
 - **No side quests**, apart from the hidden helper records some main quests use.
-- **No multiplayer features**, and none will be added.
+- **No multiplayer features**, and none will be added. The editor never connects to, hosts, joins or edits a live session, and offers nothing that gives an advantage in shared play. The one server-related feature is single-player only: it turns a *copy* of a world file into a new local world that you play on your own.
 - **No game-file mods.** Only save files are read and written.
 - **No difficulty-mode switching** (Standard to Custom or back). Third-party reports say it breaks ownership of chests and protection totems.
 - Adding new world progress tags isn't supported. It also doesn't update the game's own `.sav.backup` copy.
@@ -147,4 +151,5 @@ These things are not known. Contributions with evidence are welcome.
 | World tab edits | _TBD_ | _not yet tested_ | |
 | Lodestones (activate/remove) | _TBD_ | _not yet tested_ | |
 | World settings (name, password, crossplay, clock, custom values) | _TBD_ | _not yet tested_ | |
+| Local copy of a server world | _TBD_ | _not yet tested_ | |
 | Map (fog, urns, burrows) | _TBD_ | _not yet tested_ | |
