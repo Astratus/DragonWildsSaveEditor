@@ -97,8 +97,11 @@ dwsave chars import hero.json [--name N] [--replace | --as-copy]
 ```
 
 - A character can be named by path, by file name in the folder, or by its in-game name if that is unique.
-- Every command that writes into the folder refuses while the game runs (`--force` overrides) and snapshots all saves first (`pre-duplicate`, `pre-rename`, `pre-delete`, `pre-import`). It writes through a temp file that is re-read, parsed and round-trip-checked, and never overwrites another file.
-- `import` refuses save `Version`s other than `characters.SUPPORTED_VERSIONS` (83, 86) and anything that isn't a character save. If the GUID already exists it stops (exit code 2) unless `--replace` (back up, then replace) or `--as-copy` (new GUID) is given.
+- `--dir`, `--force` and `--force-unsupported` can go before or after the subcommand. Only folders named `SaveCharacters` are accepted for changes, and only files directly inside them. A file name or character name is looked up in that folder first; a path outside it is refused.
+- Every command that writes into the folder refuses while the game runs (`--force` overrides) and snapshots all saves first (`pre-duplicate`, `pre-rename`, `pre-delete`, `pre-import`, via `save.snapshot_game_saves`). It writes with `save.write_file_verified`: a temp file that is re-read and compared byte for byte, parsed as a character save, then moved into place and compared again. It never overwrites another file.
+- Duplicate, rename and import use the same version guard as `dwsave <save> <write command>`: an unsupported save `Version` (anything but `compat.SUPPORTED_SAVE_VERSIONS`, so Version 83 too) or a newer installed game is refused (`compat.UnsupportedVersionError`) unless `--force-unsupported` is given (library: `allow_unsupported=True`). Delete and export only move or copy bytes and are not version-checked.
+- A save is rewritten (rename, duplicate, import with `--name` or `--as-copy`) only if it round-trips byte for byte through the editor first; a plain import is a byte copy.
+- Exit codes: 0 done; 1 error or refused (also `delete` without `--yes`, game running, unsupported version); 2 usage error (argparse); 3 `import` stopped because the character (same GUID) already exists. Pass `--replace` (back up, then replace) or `--as-copy` (new GUID) in that case.
 - Why duplicates get a new GUID, and the naming rules: [SCOPE.md](SCOPE.md#character-files).
 
 `search`, `add`, `set-count` and `repair` need the item catalog, which is bundled; if it can't be loaded (damaged install), the other commands still work and show unknown items as `?unknown?`.

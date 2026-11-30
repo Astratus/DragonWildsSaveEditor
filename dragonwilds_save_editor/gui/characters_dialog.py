@@ -5,6 +5,10 @@ in-game playtime, total level, save version) and duplicates, renames, deletes, e
 imports them through dragonwilds_save_editor.characters, which refuses while the game runs,
 snapshots all saves first and verifies every write (see that module's docstring).
 
+Version guard: like the app's Save, a write of a save whose Version (or installed game) the editor
+doesn't support is refused unless the user chooses "I understand, allow editing anyway" (the same
+per-session override as the app's red banner, ctx.allow_unsupported_editing()).
+
 The open character (ctx.save) is protected: renaming, deleting or replacing it is refused while
 it has unsaved changes; afterwards the editor reopens it under its new name, or closes it.
 
@@ -22,6 +26,17 @@ TITLE = "Characters"
 INTRO = ("Every change below first checks that the game is closed and copies ALL your character "
          "and world saves to the editor's backups folder. Deleting moves the save there; nothing "
          "is ever permanently deleted.")
+
+
+ASK = object()    # duplicate_selected/rename_selected: ask the user for the name
+KEEP = object()   # _ask_name: the user kept the existing name unchanged
+
+
+def documents_dir():
+    """The user's Documents folder (the export dialog starts there), else the home folder."""
+    home = os.path.expanduser("~")
+    docs = os.path.join(home, "Documents")
+    return docs if os.path.isdir(docs) else home
 
 
 def _same(a, b):
@@ -145,10 +160,13 @@ class CharactersDialog(tk.Toplevel):
             return True
         return False
 
-    def _run(self, what, fn, *args, **kw):
-        """Call fn; on GameRunningError ask to retry with force=True. Errors are shown; returns
-        fn's result, or None if it failed or was cancelled."""
-        try:
+    def _run(self, what, fn, *args, version_checked=True, **kw):
+        """Call fn. On GameRunningError ask to retry with force=True; on UnsupportedVersionError
+        offer the app's per-session "allow editing anyway" and retry with allow_unsupported=True.
+        Other errors are shown. Returns fn's result, or None if it failed or was cancelled."""
+        if version_checked and getattr(self.ctx, "allow_unsupported", False):
+            kw["allow_unsupported"] = True
+        while True:
             try:
                 return fn(*args, **kw)
             except dw_chars.GameRunningError as e:
@@ -157,20 +175,34 @@ class CharactersDialog(tk.Toplevel):
                         icon="warning", default="no", parent=self):
                     self.ctx.status("%s cancelled: the game is running." % what)
                     return None
-                return fn(*args, force=True, **kw)
-        except dw_chars.CharacterExistsError:
-            raise
-        except (OSError, ValueError, RuntimeError, LookupError) as e:
-            messagebox.showerror(TITLE, "%s failed:\n\n%s" % (what, e), parent=self)
-            return None
+                kw["force"] = True
+            except dw_chars.UnsupportedVersionError as e:
+                if not version_checked or not messagebox.askyesno(
+                        TITLE, "%s\n\nI understand, allow editing anyway, for this session only?\n\nThe "
+                        "editor may not understand this file correctly, and saving could damage it. A "
+                        "backup is still made before every write; keep your own backup of the Saved "
+                        "folder too." % e, icon="warning", default="no", parent=self):
+                    self.ctx.status("%s cancelled: unsupported save version." % what)
+                    return None
+                if hasattr(self.ctx, "allow_unsupported_editing"):
+                    self.ctx.allow_unsupported_editing()
+                kw["allow_unsupported"] = True
+            except dw_chars.CharacterExistsError:
+                raise
+            except (OSError, ValueError, RuntimeError, LookupError) as e:
+                messagebox.showerror(TITLE, "%s failed:\n\n%s" % (what, e), parent=self)
+                return None
 
-    def _ask_name(self, title, prompt, initial=""):
-        """Ask for a character name until it is valid or the user cancels (None)."""
+    def _ask_name(self, title, prompt, initial="", keep=None):
+        """Ask for a character name until it is valid or the user cancels (None). If keep is
+        given and the user leaves exactly that name, return KEEP (it need not pass the strict rule)."""
         value = initial
         while True:
             value = simpledialog.askstring(title, prompt, initialvalue=value, parent=self)
             if value is None:
                 return None
+            if keep is not None and value.strip() == keep:
+                return KEEP
             try:
                 return dw_chars.validate_name(value)
             except ValueError as e:
@@ -185,21 +217,28 @@ class CharactersDialog(tk.Toplevel):
         self.refresh(select=info.path)
         return info.path
 
-    def duplicate_selected(self, new_name=None):
+    def duplicate_selected(self, new_name=ASK):
+        """new_name: ASK (prompt), None (keep the name, next #N) or a new name."""
         info = self.selected()
         if info is None or info.error:
             return None
-        if new_name is None:
-            new_name = self._ask_name(
+        if new_name is ASK:
+            unsaved = ("\n\nThe copy is made from the file on disk: unsaved edits in the editor are "
+                       "NOT included." if self._is_open(info.path) and self.ctx.dirty else "")
+            answer = self._ask_name(
                 "Duplicate character",
-                "Name for the copy of %s (letters, digits, spaces, - and _; up to %d characters).\n\n"
+                "Name for the copy of %s (keep it to number the copy #2, #3...; a new name uses "
+                "letters, digits, spaces, - and _, up to %d characters).\n\n"
                 "The copy gets a NEW character identity (GUID), so worlds treat it as a new "
-                "player: it may not own what the original built." % (info.name, dw_chars.NAME_MAX_LEN),
-                initial=info.name if self._valid(info.name) else "")
-            if new_name is None:
+                "player: it may not own what the original built.%s"
+                % (info.name, dw_chars.NAME_MAX_LEN, unsaved), initial=info.name or "", keep=info.name)
+            if answer is None:
                 return None
+            new_name = None if answer is KEEP else answer
         if info.hardcore and not messagebox.askyesno(
-                TITLE, "%s is a HARDCORE character tied to one world. Duplicate it anyway?" % info.name,
+                TITLE, "%s is a HARDCORE character. The copy keeps its associated world "
+                "(Hardcore.AssociatedWorld), but that world won't know the copy's new GUID, so how the "
+                "game treats the copy there is unknown.\n\nDuplicate it anyway?" % info.name,
                 icon="warning", default="no", parent=self):
             return None
         path = self._run("Duplicate", dw_chars.duplicate_character, info.path, new_name=new_name)
@@ -216,11 +255,11 @@ class CharactersDialog(tk.Toplevel):
         except ValueError:
             return False
 
-    def rename_selected(self, new_name=None):
+    def rename_selected(self, new_name=ASK):
         info = self.selected()
         if info is None or info.error or self._refuse_if_dirty(info.path, "rename"):
             return None
-        if new_name is None:
+        if new_name is ASK:
             new_name = self._ask_name(
                 "Rename character",
                 "New name for %s (letters, digits, spaces, - and _; up to %d characters).\n\n"
@@ -251,7 +290,7 @@ class CharactersDialog(tk.Toplevel):
                 icon="warning", default="no", parent=self):
             return None
         was_open = self._is_open(info.path)
-        dest = self._run("Delete", dw_chars.delete_character, info.path)
+        dest = self._run("Delete", dw_chars.delete_character, info.path, version_checked=False)
         if dest:
             if was_open:
                 self.ctx.close()
@@ -266,12 +305,14 @@ class CharactersDialog(tk.Toplevel):
             return None
         if dest is None:
             dest = filedialog.asksaveasfilename(
-                parent=self, title="Export character", initialfile=info.file, defaultextension=".json",
+                parent=self, title="Export character", initialdir=documents_dir(), initialfile=info.file,
+                defaultextension=".json",
                 filetypes=[("Character saves", "*.json"), ("All files", "*.*")])
             if not dest:
                 return None
         # The save dialog already asked before overwriting an existing file.
-        out = self._run("Export", dw_chars.export_character, info.path, dest, overwrite=True)
+        out = self._run("Export", dw_chars.export_character, info.path, dest, overwrite=True,
+                        version_checked=False)
         if out:
             self.ctx.status("Exported %s to %s" % (info.file, out))
             messagebox.showinfo(TITLE, "Exported to:\n%s" % out, parent=self)
@@ -292,7 +333,7 @@ class CharactersDialog(tk.Toplevel):
         name = s.root["meta_data"].get("char_name")
         new_name = None
         try:
-            dw_chars._file_stem(name)
+            dw_chars.file_stem(name)
         except ValueError:
             new_name = self._ask_name("Import character", "The imported character's name %r can't be used "
                                       "in a file name. Give it a new name:" % (name,))
@@ -314,6 +355,10 @@ class CharactersDialog(tk.Toplevel):
                     return None
                 replace = True
             else:
+                note = dw_chars.hardcore_note(s.root)
+                if note and not messagebox.askyesno(TITLE, note + "\n\nImport it as a copy anyway?",
+                                                    icon="warning", default="no", parent=self):
+                    return None
                 as_copy = True
         was_open = bool(existing) and replace and self._is_open(existing)
         try:
@@ -325,10 +370,7 @@ class CharactersDialog(tk.Toplevel):
         if r is None:
             return None
         if was_open:
-            if _same(r.path, existing):
-                self.ctx.load(r.path)
-            else:
-                self.ctx.close()
+            self.ctx.load(r.path)   # the replaced character is now this file (maybe under a new name)
         msg = "Imported to %s." % os.path.basename(r.path)
         if r.backup:
             msg += "\nThe previous version is kept as %s." % os.path.basename(r.backup)

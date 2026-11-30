@@ -14,10 +14,10 @@ Command line: ``dwsave chars list|duplicate|rename|delete|export|import`` (see m
 
 File names
 ----------
-The game names character saves ``<CharacterName>#<N>.json``. The ``#<N>`` suffix tells apart
-characters with the same name (inferred from real save folders; the game's own rule for
-picking N is not known). New files made here use the smallest N >= 1 for which no file
-``<CharacterName>#<N>.json*`` exists yet (companions included, compared case-insensitively).
+The game names character saves ``<CharacterName>#<N>.json``; the ``#<N>`` suffix tells apart
+characters with the same name. The game's own rule for picking N is not known. New files made
+here use the smallest N >= 1 for which no file ``<CharacterName>#<N>.json*`` exists yet
+(companions included, compared case-insensitively).
 
 Next to each save the game keeps ``<file>.backup`` and ``<file>.<N>.verbackup``; the editor
 keeps ``<file>.<stamp>.pyedit.bak``. These "companion" files travel with the save: a rename
@@ -26,15 +26,18 @@ character whose main file is gone (it might restore a character from it).
 
 Character identity (meta_data.char_guid)
 ----------------------------------------
-* Rename keeps the GUID: it is the same character, so worlds that know it (cached guest
-  states, ownership of chests or totems, which is inferred to be keyed by the character)
-  keep recognising it.
+* Rename keeps the GUID: it is the same character, so worlds that know it should keep
+  recognising it.
 * Duplicate gives the copy a NEW random GUID (32 uppercase hex digits, generated the way
-  tests/make_fixture.py does) and new item-instance GUIDs. Two files with one GUID would
-  claim to be the same character, and the game and its worlds have no way to tell them
-  apart (world saves cache characters by GUID), so a shared GUID is assumed to collide.
-  The copy is therefore a new character to every world: it may not own what the original
-  built. This is an inference; the game's behaviour with duplicate GUIDs is untested.
+  tests/make_fixture.py does). This is an inference, untested in game: world saves cache
+  characters by GUID (docs/research/world_save_survey.md, CachedCharacterStates) and claim
+  objects for a character by GUID (docs/research/lodestones.md, Beds.ClaimingCharacterGuid),
+  and another world editor reports that changing ownership-related data breaks chest and totem
+  ownership; so two files sharing one GUID would probably be treated as one character. The copy
+  is therefore a new player to every world and may not own what the original built.
+  Item-instance GUIDs are regenerated too, also an inference: the format docs say a new item
+  instance needs a fresh GUID and an existing one must never be reused.
+  Everything else (worlds_playtime, Hardcore.AssociatedWorld, SaveCount, Backup, ...) is copied.
 * Import keeps the file's GUID. If a character with that GUID already exists, the import
   is refused unless the caller asks to replace it (backed up first) or to import it as a
   copy with a new GUID (like a duplicate).
@@ -42,15 +45,23 @@ The original file's char_guid is never changed by any operation here.
 
 Safety (every operation that writes into the character folder)
 ----------------------------------------------------------------
-1. Refuses while the game is running (GameRunningError) unless force=True.
-2. Snapshots all character and world saves first (save.snapshot_game_saves, label
+1. Works only inside a game-layout ``SaveCharacters`` folder (its sibling ``SaveGames`` is
+   snapshotted too); anything else is refused, so no arbitrary folder is ever copied.
+2. Refuses while the game is running (save.GameRunningError) unless force=True.
+3. Refuses, unless allow_unsupported=True (dwsave: --force-unsupported; the app: its
+   per-session "allow editing anyway"), when the save written, or the installed game, is not a
+   version the editor supports (compat.UnsupportedVersionError). Delete and export only move or
+   copy bytes and are not version-checked.
+4. Snapshots all character and world saves first (save.snapshot_game_saves, label
    ``pre-<operation>``) into %LOCALAPPDATA%\\DragonwildsSaveEditor\\backups.
-3. Writes new content to a temporary file, reads it back, checks it parses and round-trips
-   byte for byte, then moves it into place and re-checks the bytes on disk.
-4. Never hard-deletes a save: delete moves the files to
-   ``<backups>/deleted-character_<stamp>/SaveCharacters/`` (each copy verified before the
-   original is removed).
-5. Never overwrites an existing character file unless asked, and then backs it up first.
+5. Writes through save.write_file_verified (temp file, read back and compared byte for byte,
+   parsed as a character save, moved into place, compared again). A save is only rewritten
+   (rename, duplicate, import with a new name or GUID) if it first round-trips byte for byte
+   through the editor's reader and writer; a plain import is a byte copy.
+6. Never hard-deletes a save: delete moves the files to
+   ``<backups>/deleted-character_<stamp>/SaveCharacters/`` (each copy verified, companions
+   removed first, the save itself last).
+7. Never overwrites an existing character file unless asked, and then backs it up first.
 """
 
 import argparse
@@ -59,25 +70,24 @@ import re
 import secrets
 import shutil
 import sys
-import tempfile
 import time
 from datetime import datetime
 
+from . import compat
 from . import save as dw_save
 
-# Save Versions this editor has been tested against (fixtures in tests/fixtures/).
-SUPPORTED_VERSIONS = (83, 86)
+GameRunningError = dw_save.GameRunningError
+UnsupportedVersionError = compat.UnsupportedVersionError
 
 # Conservative character-name rule (the game's own limits are not documented): the classic
 # RuneScape display-name rule, i.e. 1-12 characters, letters, digits, spaces, hyphens and
 # underscores, starting and ending with a letter or digit, no double spaces. It never contains
 # '#', which separates the name from the number in the file name.
 NAME_MAX_LEN = 12
-_NAME_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9 _-]*[A-Za-z0-9])?$")
-# Characters that cannot appear in a file stem (Windows rules, plus '#').
+_NAME_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9 _-]*[A-Za-z0-9])?")
+# Characters that cannot appear in a file stem (Windows rules, plus '#'). Reserved device names
+# such as CON are fine: the file is always "<name>#<N>.json", never "CON.json".
 _BAD_FILE_CHARS = set('<>:"/\\|?*#')
-_WIN_RESERVED = {"CON", "PRN", "AUX", "NUL"} | {"COM%d" % i for i in range(1, 10)} | \
-    {"LPT%d" % i for i in range(1, 10)}
 _FILE_RE = re.compile(r"^(?P<stem>.*?)(?:#(?P<n>\d+))?\.json$", re.IGNORECASE)
 _COMPANION_RE = re.compile(r"^(?:\.backup|\.\d+\.verbackup|\.\d{8}-\d{6}(?:-\d+)?\.pyedit\.bak)$",
                            re.IGNORECASE)
@@ -85,9 +95,9 @@ _HEX_GUID_RE = re.compile(r"^[0-9A-Fa-f]{32}$")
 
 DELETED_LABEL = "deleted-character"
 
-
-class GameRunningError(RuntimeError):
-    """The game appears to be running; pass force=True to write anyway."""
+# dwsave chars exit codes: 0 done, 1 error or refused (also: delete without --yes),
+# 2 usage error (argparse), 3 import stopped because the character (same GUID) already exists.
+EXIT_EXISTS = 3
 
 
 class CharacterExistsError(RuntimeError):
@@ -124,14 +134,13 @@ def validate_name(name):
     return name
 
 
-def _file_stem(name):
+def file_stem(name):
     """The name as used in a file name. Existing in-game names are not re-validated against the
     strict rule, only checked to be usable in a file name; raises ValueError otherwise."""
     if not isinstance(name, str) or not name.strip():
         raise ValueError("The character has no name; give it one.")
-    if name != name.strip() or name.endswith(".") or any(c in _BAD_FILE_CHARS or ord(c) < 32 for c in name):
-        raise ValueError("The character name %r cannot be used in a file name; give it a new name." % name)
-    if name.upper() in _WIN_RESERVED or len(name) > 100:
+    if name != name.strip() or name.endswith(".") or len(name) > 100 or \
+            any(c in _BAD_FILE_CHARS or ord(c) < 32 for c in name):
         raise ValueError("The character name %r cannot be used in a file name; give it a new name." % name)
     return name
 
@@ -144,20 +153,18 @@ def parse_file_name(path):
     return m.group("stem"), (int(m.group("n")) if m.group("n") else None)
 
 
-def next_free_path(folder, name, ignore=()):
-    """<folder>/<name>#<N>.json for the smallest N >= 1 not used by any file (save or companion).
-    Paths in ``ignore`` (e.g. the file being renamed) don't count as taken."""
-    stem = _file_stem(name)
+def next_free_path(folder, name):
+    """<folder>/<name>#<N>.json for the smallest N >= 1 not used by any file (save or companion)."""
+    stem = file_stem(name)
     try:
         taken = {n.lower() for n in os.listdir(folder)}
     except OSError:
         taken = set()
-    skip = {os.path.basename(p).lower() for p in ignore}
     n = 1
     while True:
         base = "%s#%d.json" % (stem, n)
         low = base.lower()
-        if not any((t == low or t.startswith(low + ".")) and t not in skip for t in taken):
+        if not any(t == low or t.startswith(low + ".") for t in taken):
             return os.path.join(folder, base)
         n += 1
 
@@ -182,6 +189,16 @@ def companion_files(path):
 def new_char_guid():
     """A fresh character GUID: 32 uppercase hex digits (the format of meta_data.char_guid)."""
     return secrets.token_hex(16).upper()
+
+
+def hardcore_note(root):
+    """A warning for copying a hardcore character, or None."""
+    hc = root.get("Hardcore") if isinstance(root, dict) else None
+    if not (isinstance(hc, dict) and hc.get("IsHardcore")):
+        return None
+    return ("This is a HARDCORE character. The copy keeps its Hardcore.AssociatedWorld (%s), but that "
+            "world doesn't know the copy's new GUID, so how the game treats it there is unknown."
+            % hc.get("AssociatedWorld"))
 
 
 # --------------------------------------------------------------------------
@@ -279,16 +296,34 @@ def format_playtime(sec):
 
 
 # --------------------------------------------------------------------------
-# Writing helpers
+# Checks and writing helpers
 # --------------------------------------------------------------------------
 
 def _same(a, b):
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
-def _check_game(force):
-    if not force and dw_save.game_is_running():
-        raise GameRunningError("Dragonwilds appears to be running. Close it first.")
+def _inside(path, folder):
+    return _same(os.path.dirname(os.path.abspath(path)), folder)
+
+
+def check_folder(folder):
+    """Refuse (ValueError) unless folder is a game-layout <Saved>/SaveCharacters folder."""
+    if os.path.basename(os.path.normpath(os.path.abspath(folder))).lower() != "savecharacters":
+        raise ValueError("%s is not a SaveCharacters folder. Character files are only changed inside "
+                         "the game's layout (<Saved>\\SaveCharacters next to <Saved>\\SaveGames), so "
+                         "all saves can be snapshotted first." % folder)
+    return os.path.abspath(folder)
+
+
+def check_version(root, allow_unsupported=False):
+    """Raise compat.UnsupportedVersionError if root (or the installed game) is unsupported."""
+    if allow_unsupported:
+        return
+    problems = compat.character_problems(root)
+    if problems:
+        raise UnsupportedVersionError(
+            " ".join(problems) + " Not written (dwsave: --force-unsupported writes anyway).")
 
 
 def _has_files(folder):
@@ -299,24 +334,13 @@ def _has_files(folder):
 
 
 def snapshot(folder, label):
-    """Snapshot before a write. For the game layout (<Saved>/SaveCharacters) this is the usual
-    full snapshot of SaveCharacters + SaveGames; for any other folder, a verified copy of that
-    folder's files. Returns the snapshot folder, or None if there was nothing to copy."""
-    folder = os.path.abspath(folder)
-    parent = os.path.dirname(folder)
-    if os.path.basename(folder).lower() == "savecharacters":
-        if not (_has_files(folder) or _has_files(os.path.join(parent, "SaveGames"))):
-            return None
-        return dw_save.snapshot_game_saves(label, saved_dir=parent)
-    if not _has_files(folder):
+    """Full snapshot (save.snapshot_game_saves) of <Saved> = the parent of the SaveCharacters
+    folder. Returns its path, or None if there are no saves at all to copy."""
+    folder = check_folder(folder)
+    saved = os.path.dirname(folder)
+    if not (_has_files(folder) or _has_files(os.path.join(saved, "SaveGames"))):
         return None
-    dest = _unique_dir(dw_save.snapshot_root(), label)
-    os.makedirs(os.path.join(dest, "SaveCharacters"))
-    for n in os.listdir(folder):
-        src = os.path.join(folder, n)
-        if os.path.isfile(src):
-            _copy_verified(src, os.path.join(dest, "SaveCharacters", n))
-    return dest
+    return dw_save.snapshot_game_saves(label, saved_dir=saved)
 
 
 def _unique_dir(root, label):
@@ -334,50 +358,27 @@ def _read(path):
         return f.read()
 
 
-def _copy_verified(src, dst):
-    shutil.copy2(src, dst)
-    if _read(src) != _read(dst):
-        raise RuntimeError("The copy of %s does not match; stopping." % src)
-
-
-def _verify_save_bytes(path, data):
-    """The file at path holds exactly data, parses as a character save and round-trips."""
-    on_disk = _read(path)
-    if on_disk != data:
-        raise RuntimeError("%s does not match what was written." % path)
-    s = dw_save.SaveFile(path, _structure_only())
-    _check_character(s.root)
-    if s.to_bytes() != data:
-        raise RuntimeError("%s does not round-trip byte for byte." % path)
+def _check_save_file(path):
+    """Used as write_file_verified's check: the file parses as a character save."""
+    _check_character(dw_save.SaveFile(path, _structure_only()).root)
 
 
 def _write_verified(path, data, overwrite=False):
-    """Write data via a temp file in the same folder, verify, move into place, verify again."""
-    folder = os.path.dirname(os.path.abspath(path))
-    fd, tmp = tempfile.mkstemp(prefix=".dw_chars_", suffix=".tmp", dir=folder)
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        _verify_save_bytes(tmp, data)
-        if not overwrite and os.path.exists(path):
-            raise FileExistsError("%s already exists; not overwriting it." % path)
-        os.replace(tmp, path)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        raise
-    _verify_save_bytes(path, data)
-    return path
-
-
-def _make_backup(path):
-    """The editor's usual <file>.<stamp>.pyedit.bak next to the file (verified)."""
-    return dw_save.SaveFile(path, _structure_only()).make_backup()
+    return dw_save.write_file_verified(path, data, overwrite=overwrite, check=_check_save_file)
 
 
 def _load(path):
     s = dw_save.SaveFile(path, _structure_only())
     _check_character(s.root)
+    return s
+
+
+def _load_for_rewrite(path):
+    """Load a save that will be rewritten; refuse unless it round-trips byte for byte."""
+    s = _load(path)
+    if s.to_bytes() != _read(path):
+        raise ValueError("%s is not in the exact format the game writes (it does not round-trip "
+                         "byte for byte through the editor), so it is not rewritten." % os.path.basename(path))
     return s
 
 
@@ -393,10 +394,10 @@ def _regen_item_guids(node):
             _regen_item_guids(v)
 
 
-def _existing_guids(folder, exclude=()):
+def _existing_guids(folder):
     out = {}
     for info in list_characters(folder):
-        if info.guid and not any(_same(info.path, e) for e in exclude):
+        if info.guid:
             out.setdefault(str(info.guid).upper(), info.path)
     return out
 
@@ -412,200 +413,224 @@ def _new_identity(root, folder):
     return guid
 
 
-def _move_out(paths, dest_dir):
-    """Move files to dest_dir: copy, verify, then remove the original."""
+def _move_out(path, dest_dir):
+    """Move a save and its companions to dest_dir: copy and verify all first, then remove the
+    companions and the save itself last."""
+    files = [path] + companion_files(path)
     os.makedirs(dest_dir, exist_ok=True)
-    moved = []
-    for p in paths:
+    for p in files:
         dst = os.path.join(dest_dir, os.path.basename(p))
-        _copy_verified(p, dst)
-        moved.append(dst)
-    for p in paths:
+        shutil.copy2(p, dst)
+        if _read(p) != _read(dst):
+            raise RuntimeError("The copy of %s does not match; nothing was removed." % p)
+    for p in files[1:] + files[:1]:
         os.remove(p)
-    return moved
+
+
+def _retire(path, dest_root=None):
+    """Move path and its companions to <backups>/deleted-character_<stamp>/SaveCharacters/."""
+    dest = _unique_dir(dest_root or dw_save.snapshot_root(), DELETED_LABEL)
+    _move_out(path, os.path.join(dest, "SaveCharacters"))
+    return dest
 
 
 # --------------------------------------------------------------------------
 # Operations
 # --------------------------------------------------------------------------
 
-def duplicate_character(path, new_name=None, force=False):
+def duplicate_character(path, new_name=None, force=False, allow_unsupported=False):
     """Copy a character to <name>#<N>.json in the same folder, with a NEW char_guid and new item
     GUIDs. new_name (validated) also changes the in-file name; default: the same name, so the
     copy gets the next #N. The original is not changed. Returns the new path."""
-    _check_game(force)
-    s = _load(path)
-    folder = os.path.dirname(os.path.abspath(path))
+    folder = check_folder(os.path.dirname(os.path.abspath(path)))
+    if new_name is not None:
+        new_name = validate_name(new_name)
+    s = _load_for_rewrite(path)
+    check_version(s.root, allow_unsupported)
+    dw_save.check_game_closed(force)
     meta = s.root["meta_data"]
     if new_name is not None:
-        meta["char_name"] = validate_name(new_name)
+        meta["char_name"] = new_name
     target = next_free_path(folder, meta.get("char_name"))
     snapshot(folder, "pre-duplicate")
     _new_identity(s.root, folder)
     return _write_verified(target, s.to_bytes())
 
 
-def rename_character(path, new_name, force=False):
+def rename_character(path, new_name, force=False, allow_unsupported=False):
     """Set the in-file name to new_name (validated) and rename the file (and its companions) to
-    <new_name>#<N>.json. The char_guid is kept. Returns the new path."""
+    <new_name>#<N>.json. The char_guid is kept. A .pyedit.bak of the old content is left with the
+    renamed companions. Returns the new path."""
     new_name = validate_name(new_name)
-    _check_game(force)
-    s = _load(path)
-    folder = os.path.dirname(os.path.abspath(path))
+    folder = check_folder(os.path.dirname(os.path.abspath(path)))
+    s = _load_for_rewrite(path)
+    check_version(s.root, allow_unsupported)
+    dw_save.check_game_closed(force)
     old_name = s.root["meta_data"].get("char_name")
     stem, _ = parse_file_name(path)
     if old_name == new_name and stem == new_name:
         return path   # nothing to do
+    same_file = stem.lower() == new_name.lower()
+    target = os.path.join(folder, new_name + os.path.basename(path)[len(stem):]) if same_file \
+        else next_free_path(folder, new_name)
     snapshot(folder, "pre-rename")
     s.root["meta_data"]["char_name"] = new_name
     data = s.to_bytes()
-    if stem.lower() == new_name.lower():
+    s.make_backup()   # <old file>.<stamp>.pyedit.bak; moves with the other companions
+    if same_file:
         # Same file name apart from letter case: rewrite in place (keeping its #N), then fix the case.
-        _make_backup(path)
         _write_verified(path, data, overwrite=True)
-        if stem == new_name:
+        if _same(path, target) and os.path.basename(path) == os.path.basename(target):
             return path
-        companions = companion_files(path)
-        target = os.path.join(folder, new_name + os.path.basename(path)[len(stem):])
-        _rename_with_companions(path, target, companions)
+        _rename_all(path, target)
         return target
     companions = companion_files(path)
-    target = next_free_path(folder, new_name)
     _write_verified(target, data)
-    _rename_with_companions(None, target, companions, old_base=os.path.basename(path))
-    os.remove(path)   # its old content is in the snapshot taken above
+    done = []   # (from, to) companion renames, for rollback
+    old_base, new_base = os.path.basename(path), os.path.basename(target)
+    try:
+        for c in companions:
+            dst = os.path.join(folder, new_base + os.path.basename(c)[len(old_base):])
+            if os.path.exists(dst):
+                raise FileExistsError("%s already exists." % dst)
+            os.rename(c, dst)
+            done.append((c, dst))
+        os.remove(path)
+    except BaseException:
+        # Roll back so there are never two files with the same GUID.
+        for src, dst in reversed(done):
+            try:
+                os.rename(dst, src)
+            except OSError:
+                pass
+        if os.path.exists(path) and os.path.exists(target):
+            os.remove(target)
+        raise
     return target
 
 
-def _rename_with_companions(path, target, companions, old_base=None):
-    """Rename path (if given) to target, and each companion <old_base><suffix> to <target><suffix>."""
-    old_base = old_base or os.path.basename(path)
-    folder = os.path.dirname(os.path.abspath(target))
-    if path is not None:
-        os.rename(path, target)
+def _rename_all(path, target):
+    """Case-only rename of a save and its companions (same folder)."""
+    old_base, new_base = os.path.basename(path), os.path.basename(target)
+    folder = os.path.dirname(os.path.abspath(path))
+    companions = companion_files(path)
+    os.rename(path, target)
     for c in companions:
-        dst = os.path.join(folder, os.path.basename(target) + os.path.basename(c)[len(old_base):])
-        if _same(c, dst) and os.path.basename(c) == os.path.basename(dst):
-            continue
-        if not os.path.exists(dst) or _same(c, dst):
-            os.rename(c, dst)
+        os.rename(c, os.path.join(folder, new_base + os.path.basename(c)[len(old_base):]))
 
 
 def delete_character(path, force=False, dest_root=None):
     """Move a character save and its companion files to
     <editor backups>/deleted-character_<stamp>/SaveCharacters/. Never hard-deletes.
-    Returns that folder."""
-    _check_game(force)
+    Returns the deleted-character_<stamp> folder."""
+    folder = check_folder(os.path.dirname(os.path.abspath(path)))
     if not os.path.isfile(path):
         raise FileNotFoundError("%s does not exist." % path)
-    snapshot(os.path.dirname(os.path.abspath(path)), "pre-delete")
+    dw_save.check_game_closed(force)
+    snapshot(folder, "pre-delete")
     return _retire(path, dest_root)
 
 
-def _retire(path, dest_root=None):
-    """Move path and its companions to <backups>/deleted-character_<stamp>/SaveCharacters/."""
-    dest = os.path.join(_unique_dir(dest_root or dw_save.snapshot_root(), DELETED_LABEL), "SaveCharacters")
-    _move_out([path] + companion_files(path), dest)
-    return os.path.dirname(dest)
-
-
 def export_character(path, dest, overwrite=False):
-    """Copy a character save to dest, byte for byte (verified). Reading the game folder only;
-    refuses to overwrite dest unless overwrite=True. Returns dest."""
+    """Copy a character save to dest, byte for byte (verified). Refuses destinations inside the
+    character folder (use duplicate_character there) and an existing dest unless overwrite."""
     _load(path)   # must be a readable character save
-    if _same(path, dest):
-        raise ValueError("Pick a different file to export to.")
+    src_folder = os.path.dirname(os.path.abspath(path))
+    if _inside(dest, src_folder) or _inside(dest, characters_dir()):
+        raise ValueError("Export to a folder outside the character folder. To copy a character "
+                         "inside it, use Duplicate.")
     if os.path.exists(dest) and not overwrite:
         raise FileExistsError("%s already exists." % dest)
-    data = _read(path)
-    folder = os.path.dirname(os.path.abspath(dest)) or "."
-    fd, tmp = tempfile.mkstemp(prefix=".dw_export_", suffix=".tmp", dir=folder)
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        if _read(tmp) != data:
-            raise RuntimeError("The exported copy does not match; nothing exported.")
-        os.replace(tmp, dest)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        raise
-    if _read(dest) != data:
-        raise RuntimeError("The exported copy does not match.")
-    return dest
+    return dw_save.write_file_verified(dest, _read(path), overwrite=overwrite)
 
 
 class ImportResult:
-    def __init__(self, path, replaced=None, backup=None, retired=None, new_guid=None):
+    def __init__(self, path, replaced=None, backup=None, retired=None, new_guid=None, hardcore=None):
         self.path = path            # the imported character's file
         self.replaced = replaced    # path of the character it replaced, if any
         self.backup = backup        # .pyedit.bak of the replaced file (replaced in place)
         self.retired = retired      # folder the replaced file was moved to (name changed)
         self.new_guid = new_guid    # set when imported as a copy with a new identity
+        self.hardcore = hardcore    # hardcore_note() for a hardcore copy
 
 
 def check_import(src, folder=None):
     """Validate an import source. Returns (SaveFile, existing path with the same GUID or None).
-    Raises ValueError for anything that is not a supported character save."""
+    Raises ValueError for anything that is not a character save. The Version is checked by
+    import_character (UnsupportedVersionError), so callers can offer the override."""
     folder = folder or characters_dir()
     try:
         s = dw_save.SaveFile(src, _structure_only())
     except (ValueError, UnicodeDecodeError) as e:
         raise ValueError("%s is not a valid character save: %s" % (os.path.basename(src), e))
     _check_character(s.root)
-    version = s.root.get("Version")
-    if isinstance(version, bool) or version not in SUPPORTED_VERSIONS:
-        raise ValueError("Save Version %r is not supported (supported: %s)."
-                         % (version, ", ".join(str(v) for v in SUPPORTED_VERSIONS)))
     guid = s.root["meta_data"].get("char_guid")
     if not isinstance(guid, str) or not _HEX_GUID_RE.match(guid):
         raise ValueError("The file has no valid character GUID (meta_data.char_guid).")
-    if os.path.isdir(folder) and _same(os.path.dirname(os.path.abspath(src)), folder):
+    if _inside(src, folder):
         raise ValueError("That file is already in the character folder.")
     existing = _existing_guids(folder).get(guid.upper()) if os.path.isdir(folder) else None
     return s, existing
 
 
-def import_character(src, folder=None, new_name=None, replace=False, as_copy=False, force=False):
+def import_character(src, folder=None, new_name=None, replace=False, as_copy=False, force=False,
+                     allow_unsupported=False):
     """Import a character save file into the character folder.
 
-    * Refuses unsupported save Versions and files that are not character saves (ValueError).
+    * Refuses files that are not character saves (ValueError) and unsupported save Versions
+      (compat.UnsupportedVersionError) unless allow_unsupported.
     * new_name (validated) renames it on the way in; otherwise its own name is used.
     * If a character with the same char_guid exists, raises CharacterExistsError unless
       replace=True (that file is backed up and replaced: in place if the names match, else the
-      old file and its companions are moved to the backups folder) or as_copy=True (imported
-      with a new char_guid and item GUIDs, like a duplicate).
+      new file is written first and then the old one and its companions are moved to the backups
+      folder) or as_copy=True (imported with a new char_guid and item GUIDs, like a duplicate).
+    * Without new_name or a new GUID the file is copied byte for byte; otherwise it is rewritten
+      only if it round-trips byte for byte through the editor first.
     The new file never overwrites any other file: it gets the next free <name>#<N>.json.
     """
-    folder = folder or characters_dir()
+    folder = check_folder(folder or characters_dir())
     if replace and as_copy:
         raise ValueError("Choose either replace or as_copy, not both.")
-    _check_game(force)
-    s, existing = check_import(src, folder)
-    meta = s.root["meta_data"]
     if new_name is not None:
-        meta["char_name"] = validate_name(new_name)
-    name = meta.get("char_name")
-    _file_stem(name)
+        new_name = validate_name(new_name)
+    s, existing = check_import(src, folder)
+    check_version(s.root, allow_unsupported)
+    dw_save.check_game_closed(force)
+    name = new_name if new_name is not None else s.root["meta_data"].get("char_name")
+    file_stem(name)
     if existing and not (replace or as_copy):
         raise CharacterExistsError(
             "%s is the same character (same GUID) as %s." % (os.path.basename(src), os.path.basename(existing)),
             existing)
+    rewrite = new_name is not None or bool(existing and as_copy)
+    if rewrite:
+        s = _load_for_rewrite(src)
     os.makedirs(folder, exist_ok=True)
     snapshot(folder, "pre-import")
     result = ImportResult(None)
+    if new_name is not None:
+        s.root["meta_data"]["char_name"] = new_name
     if existing and as_copy:
         result.new_guid = _new_identity(s.root, folder)
+        result.hardcore = hardcore_note(s.root)
         existing = None
-    data = s.to_bytes()
+    data = s.to_bytes() if rewrite else _read(src)
     if existing:   # replace
         result.replaced = existing
         stem, _ = parse_file_name(existing)
         if stem.lower() == name.lower():
-            result.backup = _make_backup(existing)
+            result.backup = dw_save.SaveFile(existing, _structure_only()).make_backup()
             result.path = _write_verified(existing, data, overwrite=True)
             return result
-        result.retired = _retire(existing)
+        # Different name: write the new file first, then retire the old one (undo on failure).
+        result.path = _write_verified(next_free_path(folder, name), data)
+        try:
+            result.retired = _retire(existing)
+        except BaseException:
+            if os.path.exists(existing):
+                os.remove(result.path)
+            raise
+        return result
     result.path = _write_verified(next_free_path(folder, name), data)
     return result
 
@@ -614,17 +639,24 @@ def import_character(src, folder=None, new_name=None, replace=False, as_copy=Fal
 # CLI: dwsave chars ...
 # --------------------------------------------------------------------------
 
-def resolve(query, folder):
-    """A path, a file name in folder, or a unique character name -> path (LookupError otherwise)."""
-    for p in (query, os.path.join(folder, query), os.path.join(folder, query + ".json")):
-        if os.path.isfile(p):
-            return p
+def resolve(query, folder, inside_only=True):
+    """A file name in folder, a unique character name, or (inside_only=False, or a path that is
+    in folder) a path -> path. LookupError otherwise. The folder is always searched first."""
+    if not os.path.isabs(query):   # (joining an absolute path would just return it)
+        for p in (os.path.join(folder, query), os.path.join(folder, query + ".json")):
+            if os.path.isfile(p) and _inside(p, folder):
+                return p
     hits = [i for i in list_characters(folder) if i.name and i.name.lower() == query.lower()]
     if len(hits) == 1:
         return hits[0].path
     if hits:
         raise LookupError("%d characters are called %r; use the file name: %s"
                           % (len(hits), query, ", ".join(i.file for i in hits)))
+    if os.path.isfile(query):
+        if not inside_only or _inside(query, folder):
+            return query
+        raise LookupError("%s is outside the character folder %s; only characters in that folder "
+                          "can be changed." % (query, folder))
     raise LookupError("No character %r in %s." % (query, folder))
 
 
@@ -645,12 +677,17 @@ def _cmd_list(a):
 
 
 def _cmd_duplicate(a):
-    p = duplicate_character(resolve(a.character, a.dir), new_name=a.name, force=a.force)
+    src = resolve(a.character, a.dir)
+    p = duplicate_character(src, new_name=a.name, force=a.force, allow_unsupported=a.force_unsupported)
     print("Duplicated to %s (new character GUID)" % p)
+    note = hardcore_note(_load(p).root)
+    if note:
+        print("Warning: %s" % note, file=sys.stderr)
 
 
 def _cmd_rename(a):
-    p = rename_character(resolve(a.character, a.dir), a.new_name, force=a.force)
+    p = rename_character(resolve(a.character, a.dir), a.new_name, force=a.force,
+                         allow_unsupported=a.force_unsupported)
     print("Renamed: %s" % p)
 
 
@@ -672,11 +709,11 @@ def _cmd_export(a):
 def _cmd_import(a):
     try:
         r = import_character(a.file, a.dir, new_name=a.name, replace=a.replace, as_copy=a.as_copy,
-                             force=a.force)
+                             force=a.force, allow_unsupported=a.force_unsupported)
     except CharacterExistsError as e:
         print("Error: %s\nPass --replace to replace it (it is backed up first), or --as-copy to "
               "import it as a new character with a new GUID." % e, file=sys.stderr)
-        return 2
+        return EXIT_EXISTS
     print("Imported to %s" % r.path)
     if r.backup:
         print("Replaced the existing file; previous version kept as %s" % os.path.basename(r.backup))
@@ -684,40 +721,56 @@ def _cmd_import(a):
         print("Moved the replaced character %s to %s" % (os.path.basename(r.replaced), r.retired))
     if r.new_guid:
         print("Imported as a copy with a new character GUID.")
+    if r.hardcore:
+        print("Warning: %s" % r.hardcore, file=sys.stderr)
+
+
+def _common_options(p, suppress):
+    """--dir/--force/--force-unsupported, accepted before or after the subcommand."""
+    kw = {"default": argparse.SUPPRESS} if suppress else {}
+    p.add_argument("--dir", help="character folder (default: the game's SaveCharacters)",
+                   **({"default": None} if not suppress else kw))
+    p.add_argument("--force", action="store_true", help="write even if the game seems to be running", **kw)
+    p.add_argument("--force-unsupported", action="store_true",
+                   help="write even if the save Version is not supported or the installed game is newer "
+                        "than the editor was made for (risky; keep a backup)", **kw)
 
 
 def build_parser():
     p = argparse.ArgumentParser(
         prog="dwsave chars", description="Manage character save files (list, duplicate, rename, "
-        "delete, export, import). Every change refuses while the game runs and snapshots all saves first.")
-    p.add_argument("--dir", default=None, help="character folder (default: the game's SaveCharacters)")
-    p.add_argument("--force", action="store_true", help="write even if the game seems to be running")
+        "delete, export, import). Every change refuses while the game runs and snapshots all saves first.",
+        epilog="Exit codes: 0 done, 1 error or refused, 2 usage error, 3 import stopped because the "
+               "character already exists (use --replace or --as-copy).")
+    _common_options(p, suppress=False)
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("list", help="list character saves").set_defaults(fn=_cmd_list)
-    sp = sub.add_parser("duplicate", help="copy a character (new GUID)")
-    sp.add_argument("character", help="file name, path or character name")
+
+    def cmd(name, help_, fn):
+        sp = sub.add_parser(name, help=help_)
+        _common_options(sp, suppress=True)
+        sp.set_defaults(fn=fn)
+        return sp
+
+    cmd("list", "list character saves", _cmd_list)
+    sp = cmd("duplicate", "copy a character (new GUID)", _cmd_duplicate)
+    sp.add_argument("character", help="file name or character name (in the character folder)")
     sp.add_argument("--name", help="name for the copy (default: the same name, next #N)")
-    sp.set_defaults(fn=_cmd_duplicate)
-    sp = sub.add_parser("rename", help="rename a character (in-file name and file name)")
+    sp = cmd("rename", "rename a character (in-file name and file name)", _cmd_rename)
     sp.add_argument("character")
     sp.add_argument("new_name")
-    sp.set_defaults(fn=_cmd_rename)
-    sp = sub.add_parser("delete", help="move a character to the editor's backups folder")
+    sp = cmd("delete", "move a character to the editor's backups folder", _cmd_delete)
     sp.add_argument("character")
     sp.add_argument("--yes", action="store_true", help="confirm the delete")
-    sp.set_defaults(fn=_cmd_delete)
-    sp = sub.add_parser("export", help="copy a character save to a file")
+    sp = cmd("export", "copy a character save to a file outside the character folder", _cmd_export)
     sp.add_argument("character")
     sp.add_argument("dest")
     sp.add_argument("--overwrite", action="store_true", help="overwrite dest if it exists")
-    sp.set_defaults(fn=_cmd_export)
-    sp = sub.add_parser("import", help="import a character save file")
+    sp = cmd("import", "import a character save file", _cmd_import)
     sp.add_argument("file")
     sp.add_argument("--name", help="rename it on the way in")
     g = sp.add_mutually_exclusive_group()
     g.add_argument("--replace", action="store_true", help="replace the existing character with the same GUID")
     g.add_argument("--as-copy", action="store_true", help="import with a new GUID if it already exists")
-    sp.set_defaults(fn=_cmd_import)
     return p
 
 

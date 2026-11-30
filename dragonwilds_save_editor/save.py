@@ -287,6 +287,46 @@ def new_item_guid():
     return base64.urlsafe_b64encode(os.urandom(16)).rstrip(b"=").decode("ascii")
 
 
+class GameRunningError(RuntimeError):
+    """A write was refused because the game appears to be running (force=True overrides)."""
+
+
+GAME_RUNNING_MSG = "Dragonwilds appears to be running. Close it first (or pass --force)."
+
+
+def check_game_closed(force=False):
+    """Raise GameRunningError if the game seems to be running, unless force."""
+    if not force and game_is_running():
+        raise GameRunningError(GAME_RUNNING_MSG)
+
+
+def write_file_verified(path, data, overwrite=True, check=None):
+    """Write bytes via a temp file in the same folder: write, read back and compare, optionally
+    call check(temp_path) (it raises to refuse), move into place and compare again.
+    overwrite=False refuses (FileExistsError) if path already exists. Returns path."""
+    folder = os.path.dirname(os.path.abspath(path))
+    fd, tmp = tempfile.mkstemp(prefix=".dw_save_", suffix=".tmp", dir=folder)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        with open(tmp, "rb") as f:
+            if f.read() != data:
+                raise RuntimeError("The temporary file does not match what was written; nothing changed.")
+        if check is not None:
+            check(tmp)
+        if not overwrite and os.path.exists(path):
+            raise FileExistsError("%s already exists; not overwriting it." % path)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+    with open(path, "rb") as f:
+        if f.read() != data:
+            raise RuntimeError("%s does not match what was written." % path)
+    return path
+
+
 def game_is_running():
     if os.name != "nt":
         return False
@@ -398,19 +438,9 @@ class SaveFile:
         if problem:
             raise compat.UnsupportedVersionError(
                 problem + " Not saved (dwsave: --force-unsupported writes anyway).")
-        if not force and game_is_running():
-            raise RuntimeError("Dragonwilds appears to be running. Close it first (or pass --force).")
+        check_game_closed(force)
         backup = self.make_backup()
-        folder = os.path.dirname(os.path.abspath(self.path))
-        fd, tmp = tempfile.mkstemp(prefix=".dw_save_", dir=folder)
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(self.to_bytes())
-            os.replace(tmp, self.path)
-        except BaseException:
-            if os.path.exists(tmp):
-                os.remove(tmp)
-            raise
+        write_file_verified(self.path, self.to_bytes())
         print("Saved %s (backup: %s)" % (self.path, backup))
         return backup
 

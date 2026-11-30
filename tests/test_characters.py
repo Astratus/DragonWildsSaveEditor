@@ -220,7 +220,12 @@ class RenameTests(_CharsCase):
         guid = self.load(self.hero).root["meta_data"]["char_guid"]
         new = C.rename_character(self.hero, "New Name")
         self.assertEqual(os.path.basename(new), "New Name#1.json")
-        self.assertEqual(self.files(), ["New Name#1.json", "New Name#1.json.2.verbackup", "New Name#1.json.backup"])
+        baks = [f for f in self.files() if f.endswith(".pyedit.bak")]
+        self.assertEqual([f for f in self.files() if f not in baks],
+                         ["New Name#1.json", "New Name#1.json.2.verbackup", "New Name#1.json.backup"])
+        self.assertEqual(len(baks), 1, "a .pyedit.bak of the old content moves with the save")
+        self.assertTrue(baks[0].startswith("New Name#1.json."))
+        self.assertEqual(H.read_bytes(os.path.join(self.chars, baks[0])), self.hero_bytes)
         s = self.load(new)
         self.assertEqual(s.root["meta_data"]["char_name"], "New Name")
         self.assertEqual(s.root["meta_data"]["char_guid"], guid, "rename keeps the identity")
@@ -245,10 +250,34 @@ class RenameTests(_CharsCase):
         self.assertNotIn("Bob#2.json", self.files())
         self.assertEqual(self.load(again).root["meta_data"]["char_name"], "BOB")
         self.assertEqual(C.rename_character(again, "BOB"), again)   # no-op
+        self.assertFalse([f for f in self.files() if f.startswith("Bob#2.json")], "companions follow the case")
+
+    def test_rename_to_reserved_device_name(self):
+        new = C.rename_character(self.hero, "CON")
+        self.assertEqual(os.path.basename(new), "CON#1.json")
+        self.assertEqual(self.load(new).root["meta_data"]["char_name"], "CON")
+
+    def test_rename_rollback(self):
+        comp = os.path.join(self.chars, "SampleHero#1.json.backup")
+        with open(comp, "wb") as f:
+            f.write(b"prev")
+        real_remove = os.remove
+
+        def failing_remove(p, *a, **k):
+            if os.path.normcase(os.path.abspath(p)) == os.path.normcase(self.hero):
+                raise PermissionError("locked")
+            return real_remove(p, *a, **k)
+        with mock.patch.object(os, "remove", side_effect=failing_remove):
+            with self.assertRaises(PermissionError):
+                C.rename_character(self.hero, "Other")
+        self.assertEqual(H.read_bytes(self.hero), self.hero_bytes)
+        self.assertEqual(H.read_bytes(comp), b"prev")
+        self.assertFalse([f for f in self.files() if f.startswith("Other")], "no second file with the same GUID")
 
     def test_rename_refusals(self):
         with self.assertRaises(ValueError):
             C.rename_character(self.hero, "x" * 40)
+        self.assertEqual(os.listdir(self.snaps), [], "an invalid name is refused before the snapshot")
         self.game_running = True
         with self.assertRaises(C.GameRunningError):
             C.rename_character(self.hero, "Fine")
@@ -269,6 +298,24 @@ class DeleteTests(_CharsCase):
         self.assertEqual(H.read_bytes(os.path.join(dest, "SaveCharacters", "SampleHero#1.json")), self.hero_bytes)
         self.assertEqual(H.read_bytes(os.path.join(dest, "SaveCharacters", "SampleHero#1.json.backup")), b"prev")
         self.assertEqual(len(self.snapshots("pre-delete")), 1)
+
+    def test_delete_removes_save_last(self):
+        open(os.path.join(self.chars, "SampleHero#1.json.backup"), "wb").close()
+        removed = []
+        real_remove = os.remove
+        with mock.patch.object(os, "remove", side_effect=lambda p: removed.append(os.path.basename(p)) or real_remove(p)):
+            C.delete_character(self.hero)
+        self.assertEqual(removed, ["SampleHero#1.json.backup", "SampleHero#1.json"])
+
+    def test_delete_refuses_other_folders(self):
+        other = os.path.join(self.dir, "copies")
+        os.makedirs(other)
+        p = os.path.join(other, "A#1.json")
+        shutil.copyfile(H.SAMPLE_SAVE, p)
+        with self.assertRaisesRegex(ValueError, "SaveCharacters"):
+            C.delete_character(p)
+        self.assertTrue(os.path.isfile(p))
+        self.assertEqual(os.listdir(self.snaps), [])
 
     def test_delete_refused_while_game_runs(self):
         self.game_running = True
@@ -295,6 +342,9 @@ class ExportImportTests(_CharsCase):
         C.export_character(self.hero, dest, overwrite=True)
         with self.assertRaises(ValueError):
             C.export_character(self.hero, self.hero, overwrite=True)
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            C.export_character(self.hero, os.path.join(self.chars, "Copy#1.json"))
+        self.assertEqual(self.files(), ["SampleHero#1.json"])
         self.assertEqual(os.listdir(self.snaps), [], "export writes nothing into the backups folder")
 
     def test_import_new_character(self):
@@ -310,14 +360,45 @@ class ExportImportTests(_CharsCase):
     def test_import_into_empty_folder(self):
         os.remove(self.hero)
         os.remove(os.path.join(self.worlds, "MyWorld.sav"))
-        r = C.import_character(H.SAMPLE_V83, self.chars)
-        self.assertEqual(H.read_bytes(r.path), H.read_bytes(H.SAMPLE_V83))
+        r = C.import_character(H.SAMPLE_SAVE, self.chars)
+        self.assertEqual(H.read_bytes(r.path), self.hero_bytes)
         self.assertEqual(os.listdir(self.snaps), [], "nothing to snapshot")
 
+    def test_plain_import_is_byte_copy(self):
+        # Valid JSON in a layout the editor's writer would not reproduce (extra spaces).
+        text = self.hero_bytes.decode("utf-8").replace('"Version": 86', '"Version":   86', 1)
+        text = text.replace(self.load(self.hero).root["meta_data"]["char_guid"], C.new_char_guid())
+        src = os.path.join(self.out, "odd.json")
+        with open(src, "wb") as f:
+            f.write(text.encode("utf-8"))
+        r = C.import_character(src, self.chars)
+        self.assertEqual(H.read_bytes(r.path), H.read_bytes(src))
+        os.remove(r.path)
+        with self.assertRaisesRegex(ValueError, "round-trip"):
+            C.import_character(src, self.chars, new_name="Renamed")
+        self.assertEqual(self.files(), ["SampleHero#1.json"])
+
+    def test_version_guard(self):
+        v83 = os.path.join(self.out, "old.json")
+        shutil.copyfile(H.SAMPLE_V83, v83)
+        with self.assertRaises(C.UnsupportedVersionError):
+            C.import_character(v83, self.chars)
+        self.assertEqual(self.files(), ["SampleHero#1.json"])
+        self.assertEqual(os.listdir(self.snaps), [])
+        r = C.import_character(v83, self.chars, allow_unsupported=True)
+        self.assertEqual(H.read_bytes(r.path), H.read_bytes(v83))
+        for fn, args in ((C.duplicate_character, ()), (C.rename_character, ("Oldie",))):
+            with self.assertRaises(C.UnsupportedVersionError):
+                fn(r.path, *args)
+        self.assertTrue(os.path.isfile(C.duplicate_character(r.path, allow_unsupported=True)))
+        self.assertTrue(os.path.isfile(C.rename_character(r.path, "Oldie", allow_unsupported=True)))
+        # Replacing an existing character with an unsupported file is refused too.
+        src = self.write_variant(os.path.join(self.out, "v99.json"), Version=99)
+        with self.assertRaises(C.UnsupportedVersionError):
+            C.import_character(src, self.chars, replace=True)
+        self.assertEqual(H.read_bytes(self.hero), self.hero_bytes)
+
     def test_import_rejects_bad_files(self):
-        v99 = self.write_variant(os.path.join(self.out, "v99.json"), char_guid=C.new_char_guid(), Version=99)
-        with self.assertRaisesRegex(ValueError, "not supported"):
-            C.import_character(v99, self.chars)
         notchar = os.path.join(self.out, "n.json")
         with open(notchar, "w") as f:
             json.dump({"Version": 86}, f)
@@ -359,6 +440,14 @@ class ExportImportTests(_CharsCase):
         self.assertEqual(H.read_bytes(os.path.join(r.retired, "SaveCharacters", "SampleHero#1.json")),
                          self.hero_bytes)
 
+    def test_import_replace_undone_if_retiring_fails(self):
+        src = self.write_variant(os.path.join(self.out, "renamed.json"), char_name="Renamed")
+        with mock.patch.object(C, "_retire", side_effect=OSError("locked")):
+            with self.assertRaises(OSError):
+                C.import_character(src, self.chars, replace=True)
+        self.assertEqual(self.files(), ["SampleHero#1.json"])
+        self.assertEqual(H.read_bytes(self.hero), self.hero_bytes)
+
     def test_import_as_copy(self):
         r = C.import_character(H.SAMPLE_SAVE, self.chars, as_copy=True)
         self.assertEqual(os.path.basename(r.path), "SampleHero#2.json")
@@ -378,13 +467,16 @@ class ExportImportTests(_CharsCase):
 
 # --------------------------------------------------------------------------
 class SnapshotTests(_CharsCase):
-    def test_snapshot_of_non_game_folder(self):
+    def test_snapshot_only_game_layout(self):
         other = os.path.join(self.dir, "copies")
         os.makedirs(other)
         shutil.copyfile(H.SAMPLE_SAVE, os.path.join(other, "A#1.json"))
-        snap = C.snapshot(other, "pre-test")
-        self.assertEqual(os.listdir(os.path.join(snap, "SaveCharacters")), ["A#1.json"])
-        empty = os.path.join(self.dir, "empty")
+        with self.assertRaises(ValueError):
+            C.snapshot(other, "pre-test")
+        self.assertEqual(os.listdir(self.snaps), [])
+        snap = C.snapshot(self.chars, "pre-test")
+        self.assertEqual(sorted(os.listdir(snap)), ["SaveCharacters", "SaveGames"])
+        empty = os.path.join(self.dir, "e", "SaveCharacters")
         os.makedirs(empty)
         self.assertIsNone(C.snapshot(empty, "pre-test"))
 
@@ -422,7 +514,7 @@ class CliTests(_CharsCase):
         self.assertEqual(self.run_cli("export", "SampleHero", dest)[0], 0)
         self.assertEqual(H.read_bytes(dest), self.hero_bytes)
         rc, _, err = self.run_cli("import", dest)
-        self.assertEqual(rc, 2)
+        self.assertEqual(rc, C.EXIT_EXISTS)
         self.assertIn("--replace", err)
         self.assertEqual(self.run_cli("import", dest, "--as-copy")[0], 0)
         self.assertIn("SampleHero#2.json", self.files())
@@ -443,7 +535,55 @@ class CliTests(_CharsCase):
         rc, _, err = self.run_cli("duplicate", "SampleHero")
         self.assertEqual(rc, 1)
         self.assertIn("running", err)
+        self.assertIn("--force", err)
         self.assertEqual(self.run_cli("--force", "duplicate", "SampleHero")[0], 0)
+        self.assertEqual(self.run_cli("duplicate", "SampleHero#1.json", "--force")[0], 0,
+                         "options after the subcommand")
+
+    def test_options_after_subcommand_and_unsupported(self):
+        out, err = io.StringIO(), io.StringIO()
+        v83 = os.path.join(self.dir, "old.json")
+        shutil.copyfile(H.SAMPLE_V83, v83)
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = dw_save.main(["chars", "import", v83, "--dir", self.chars])
+        self.assertEqual(rc, 1)
+        self.assertIn("--force-unsupported", err.getvalue())
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = dw_save.main(["chars", "import", v83, "--dir", self.chars, "--force-unsupported"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(self.files()), 2)
+
+    def test_resolve_prefers_folder_and_refuses_outside(self):
+        cwd = os.path.join(self.dir, "cwd")
+        os.makedirs(cwd)
+        decoy = os.path.join(cwd, "SampleHero#1.json")
+        shutil.copyfile(H.SAMPLE_SAVE, decoy)
+        old = os.getcwd()
+        os.chdir(cwd)
+        try:
+            self.assertEqual(C.resolve("SampleHero#1.json", self.chars), os.path.join(self.chars, "SampleHero#1.json"))
+            rc, _, _ = self.run_cli("delete", "SampleHero#1.json", "--yes")
+            self.assertEqual(rc, 0)
+            self.assertTrue(os.path.isfile(decoy), "the copy in the current folder is left alone")
+            self.assertEqual(self.files(), [])
+            rc, _, err = self.run_cli("delete", decoy, "--yes")
+            self.assertEqual(rc, 1)
+            self.assertIn("outside the character folder", err)
+            self.assertTrue(os.path.isfile(decoy))
+        finally:
+            os.chdir(old)
+        for d in os.listdir(self.snaps):
+            self.assertNotIn("cwd", os.listdir(os.path.join(self.snaps, d)))
+
+    def test_hardcore_duplicate_warns(self):
+        s = self.load(self.hero)
+        s.root["Hardcore"]["IsHardcore"] = True
+        with open(self.hero, "wb") as f:
+            f.write(s.to_bytes())
+        rc, _, err = self.run_cli("duplicate", "SampleHero")
+        self.assertEqual(rc, 0)
+        self.assertIn("HARDCORE", err)
+        self.assertIn("AssociatedWorld", err)
 
 
 # --------------------------------------------------------------------------
@@ -538,9 +678,52 @@ class DialogTests(_CharsCase):
         self.assertEqual(r.path, self.hero)
         self.assertTrue(os.path.isfile(r.backup))
         self.assertEqual(self.ctx.path, self.hero)
-        bad = self.write_variant(os.path.join(self.dir, "v1.json"), Version=1)
-        self.assertIsNone(self.dlg.import_file(bad))
+        notchar = os.path.join(self.dir, "n.json")
+        with open(notchar, "w") as f:
+            f.write("{}")
+        self.assertIsNone(self.dlg.import_file(notchar))
         self.showerror.assert_called()
+
+    def test_unsupported_version_offers_session_override(self):
+        v83 = os.path.join(self.dir, "old.json")
+        shutil.copyfile(H.SAMPLE_V83, v83)
+        with mock.patch.object(messagebox, "askyesno", return_value=False) as ask:
+            self.assertIsNone(self.dlg.import_file(v83))
+        self.assertIn("allow editing anyway", ask.call_args[0][1])
+        self.assertFalse(self.ctx.allow_unsupported)
+        self.assertEqual(self.files(), ["SampleHero#1.json"])
+        with mock.patch.object(messagebox, "askyesno", return_value=True):
+            r = self.dlg.import_file(v83)
+        self.assertTrue(os.path.isfile(r.path))
+        self.assertTrue(self.ctx.allow_unsupported, "the app's per-session override is set")
+        # With the session override on, no more questions.
+        self.dlg.select_path(r.path)
+        with mock.patch.object(messagebox, "askyesno", side_effect=AssertionError("asked")):
+            self.assertTrue(self.dlg.duplicate_selected(new_name="Oldie"))
+
+    def test_duplicate_keeps_nonstrict_name(self):
+        odd = self.write_variant(os.path.join(self.chars, "Bob_#1.json"), char_name="Bob_",
+                                 char_guid=C.new_char_guid())
+        self.dlg.refresh()
+        self.dlg.select_path(odd)
+        self.ctx.load(odd)
+        self.ctx.mark_dirty("edit")
+        with mock.patch.object(simpledialog, "askstring", return_value="Bob_") as ask:
+            path = self.dlg.duplicate_selected()
+        self.assertIn("NOT included", ask.call_args[0][1])
+        self.assertEqual(os.path.basename(path), "Bob_#2.json")
+        self.assertEqual(self.load(path).root["meta_data"]["char_name"], "Bob_")
+
+    def test_import_replace_other_name_opens_imported(self):
+        self.ctx.load(self.hero)
+        src = self.write_variant(os.path.join(self.dir, "renamed.json"), char_name="Renamed")
+        with mock.patch.object(messagebox, "askyesnocancel", return_value=True):
+            r = self.dlg.import_file(src)
+        self.assertEqual(os.path.basename(r.path), "Renamed#1.json")
+        self.assertEqual(self.ctx.path, r.path)
+
+    def test_documents_dir(self):
+        self.assertTrue(os.path.isdir(self.CD.documents_dir()))
 
 
 if __name__ == "__main__":
