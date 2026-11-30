@@ -22,6 +22,7 @@ and the Backups tab (``ctx.restore_world_backup()``) write the .sav; both back i
 import os
 import shutil
 import tempfile
+import tkinter as tk
 
 from .. import save as dw_save
 from .. import spud as dw_spud
@@ -85,6 +86,26 @@ def is_live_world(path, folder=None):
         os.path.normcase(os.path.abspath(folder or dw_spud.WORLD_SAVE_DIR))
 
 
+class _PlainBool:
+    """Stand-in for tk.BooleanVar when there is no Tk root (library use, headless tests)."""
+
+    def __init__(self, value=False):
+        self._v = bool(value)
+
+    def get(self):
+        return self._v
+
+    def set(self, value):
+        self._v = bool(value)
+
+
+def _bool_var(root):
+    try:
+        return tk.BooleanVar(master=root, value=False)
+    except (RuntimeError, tk.TclError):
+        return _PlainBool(False)
+
+
 def _same_path(a, b):
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
@@ -92,6 +113,8 @@ def _same_path(a, b):
 class AppContext:
     def __init__(self, root):
         self.root = root                 # the Tk root window (use as dialog parent)
+        # App-wide Options > "Enable experimental world edits" (off by default; see app.py).
+        self.experimental_enabled = _bool_var(root)
         # Item catalog (bundled, or rebuilt on this machine), skills, xp table. If no catalog can
         # be loaded the item list is empty (game.catalog_missing). After Help > Update item
         # catalog / Reset to bundled catalog the app calls reload_catalog().

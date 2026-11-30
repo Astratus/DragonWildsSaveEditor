@@ -15,6 +15,7 @@ import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
 from .context import list_worlds  # noqa: F401
+from .world_advanced import AdvancedBrowser, EmbeddedJsonView
 from .. import lodestones as dw_lodestones
 from .. import save as dw_save
 from .. import spud as dw_spud
@@ -177,6 +178,12 @@ class WorldTab(ttk.Frame):
         self.obj_tree = self._tree(f, ("type", "value"), ("Type", "Value"), (110, 500), show="tree headings")
         self.obj_tree.column("#0", width=420)
         self.obj_tree.heading("#0", text="Object / property")
+
+        # Advanced views (read-only unless Options > Enable experimental world edits is on)
+        self.advanced = AdvancedBrowser(nb, self.ctx)
+        nb.add(self.advanced, text="Advanced browser")
+        self.json_view = EmbeddedJsonView(nb, self.ctx)
+        nb.add(self.json_view, text="Stations / weather / events")
 
         self._update_buttons()
 

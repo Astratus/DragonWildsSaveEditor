@@ -55,3 +55,31 @@ was not used.
   and `tests/test_world.py` were removed from the release).
 - Added to spud during integration: `WorldFile.original` and `WorldFile.changed_on_disk()`.
 - The old behavioural tests were re-expressed against spud in `tests/test_world_edits.py`.
+
+## Advanced browser and embedded JSON (2026-11-29/30)
+- Added: `world_browser.py`, `world_json.py`, `gui/world_advanced.py`, `tests/test_world_browser.py` and
+  `tests/test_world_json.py`. Edited: `gui/app.py` (Options menu, experimental toggle), `gui/context.py`
+  (the `experimental_enabled` flag) and `gui/world_tab.py` (the two new sub-tabs).
+- Read for this work: `spud.py`; `save.py` (its UE JSON reader/writer `ue_loads`/`ue_dumps`, `RawFloat`,
+  `RawInt`); the project's GUI modules `gui/app.py`, `gui/context.py` and `gui/world_tab.py`; the tests
+  `tests/_helpers.py`, `tests/test_spud.py` (synthetic world builder), `tests/test_world_edits.py`,
+  `tests/test_world_focus.py` and `tests/test_context.py`; and the docs (README, `SCOPE.md`,
+  `development.md`, `save-format.md`, `CONTRIBUTING.md`, `world_save_survey.md` and `imaru_world.md`,
+  prose only).
+- JSON handling in `world_json.py`: the embedded documents are parsed with `save.ue_loads` (numbers keep
+  their exact text; NaN and Infinity are refused) and written with `save.ue_dumps` (the character save's
+  Unreal formatter: tabs, the original line ending, `%.17g` floats), keeping any trailing newlines. An edit
+  is merged leaf by leaf with the original: same keys in the same order, same list lengths, same JSON type for
+  strings, booleans, nulls, objects and lists; numbers may switch between whole and fractional but must be
+  finite and at most 1e15 in size; `Enum::Value` strings keep their enum prefix and `TriggerTime` keeps its
+  `+d.hh:mm:ss.fff` form. Unchanged leaves are written from the original objects, so an unedited document
+  round-trips byte for byte. Station documents are view-only.
+- Real saves, read-only: both worlds were copied to a fresh private temp folder and probed there with
+  throwaway scripts (property type counts, which string properties hold JSON, class and property names with
+  switch/door/seal/altar/ownership/lodestone-like state, a JSON re-serialisation check, an encoder check over
+  every editable value). The originals were never opened for writing, and no file, name, path or value from
+  them is committed; the tests use made-up values.
+- Not opened: the source code of OogaBoogaCode/RSDWSaveEditor, haithemobeidi/RSDragonWilds-WorldEditor or
+  any other third-party Dragonwilds tool. The browser's feature set (editable type list, "N bytes" display)
+  was modelled on the survey's prose description of another editor's Advanced view: ideas only, no code
+  (see `docs/LICENSING.md`).

@@ -126,6 +126,10 @@ class App:
         wm.add_separator()
         wm.add_command(label="Open world folder", command=self.on_open_world_folder)
         menubar.add_cascade(label="World", menu=wm)
+        om = tk.Menu(menubar, tearoff=0)
+        om.add_checkbutton(label="Enable experimental world edits",
+                           variable=self.ctx.experimental_enabled, command=self.on_toggle_experimental)
+        menubar.add_cascade(label="Options", menu=om)
         hm = tk.Menu(menubar, tearoff=0)
         hm.add_command(label="Update item catalog...", command=self.on_update_catalog)
         hm.add_command(label="Reset to bundled catalog", command=self.on_reset_catalog)
@@ -415,6 +419,22 @@ class App:
 
     def _on_world_change(self):
         self.update_title()
+
+    EXPERIMENTAL_WARNING = (
+        "Enable experimental world edits?\n\nThis unlocks editing of raw world-save values in the World "
+        "tab's advanced views. These edits are untested in game, and some (switches, levers, seals, "
+        "doors, altars, world events, world progress) can desync the world from your quests or "
+        "soft-lock them.\n\nEdits still stay in memory until you save the world, and saving still "
+        "snapshots all saves and backs up the file first.")
+
+    def on_toggle_experimental(self, confirm=True):
+        """Options > Enable experimental world edits: warn (default No) when switching it on."""
+        var = self.ctx.experimental_enabled
+        if var.get() and confirm and not messagebox.askyesno(
+                APP_TITLE, self.EXPERIMENTAL_WARNING, icon="warning", default="no", parent=self.root):
+            var.set(False)
+        self.set_status("Experimental world edits %s." % ("ENABLED" if var.get() else "disabled"))
+        return var.get()
 
     # ---- item catalog -----------------------------------------------------------
     def check_catalog(self):

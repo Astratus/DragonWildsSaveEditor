@@ -25,7 +25,7 @@ Security problems should not go in a public issue; see [SECURITY.md](SECURITY.md
 
 ## Suggesting a feature
 
-Open a [feature request](https://github.com/Astratus/DragonWildsSaveEditor/issues/new/choose). Please read [docs/SCOPE.md](docs/SCOPE.md) first: some things are left out on purpose, such as forward quest jumps, arbitrary quest-step editing, world switches and events, and anything for multiplayer.
+Open a [feature request](https://github.com/Astratus/DragonWildsSaveEditor/issues/new/choose). Please read [docs/SCOPE.md](docs/SCOPE.md) first: some things are left out on purpose, such as forward quest jumps, arbitrary quest-step editing, dedicated switch, lever, seal, door and world-event editing (raw values can be changed only in the experimental advanced views, the Advanced browser and Stations / weather / events, with warnings), and anything for multiplayer.
 
 ## Pull requests
 
@@ -53,7 +53,7 @@ Ground rules for code:
 
 ## Quest checkpoints
 
-The main questline is deliberately **one linear line of checkpoints**, and the editor can only **revert** to them. Pull requests that add forward jumps, non-linear or arbitrary step editing, or switch and event editing will not be accepted.
+The main questline is deliberately **one linear line of checkpoints**, and the editor can only **revert** to them. Pull requests that add forward jumps, non-linear or arbitrary step editing, or switch, lever, seal, door and world-event editing outside the experimental advanced views (Advanced browser, Stations / weather / events) will not be accepted. Some such edits are forward jumps in disguise: flipping the Imaru spawn trigger would skip the lair-door step (see [docs/research/imaru_world.md](docs/research/imaru_world.md)).
 
 A new or changed checkpoint needs evidence:
 

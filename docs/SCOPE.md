@@ -25,12 +25,14 @@ Target: RuneScape: Dragonwilds build 1.0.2.x, character save `Version` 86.
 - Remove a defeated boss from the world's progress list.
 - Change or remove a world progress tag value.
 - **Lodestones (experimental):** list the world's fast-travel lodestones, and activate or remove the four fixed world lodestones. Player-built lodestones are read-only: build or demolish them in game.
+- **Advanced browser:** a read-only tree of every object in the world (global objects, each level's placed and spawned records) with every decoded property and its type, a filter by class, name or property, and **Copy path**. With **Options > Enable experimental world edits** turned on (it is off at every start and warns when you turn it on), scalar, string, name, GUID, vector and array values can be edited, with type-checked input. Everything else stays read-only and is shown as its size in bytes, and so does any value holding NaN or infinity. Editing quest-related world state (switches, levers, seals, doors, gates, barriers, altars, triggers, quest statues, buried and quest chests, world events, the world progress record), an ownership field (`Owning*`, `Owner*`, `Claiming*`) or the lodestone registry shows a specific warning and needs a second confirmation.
+- **Stations, weather and world events:** the JSON the game keeps for regional weather (type, day count, time left), world events (trigger states and times) and crafting stations (fuel, recipe timers, station inventories) is shown decoded, read-only. With the experimental toggle on, weather and world-event JSON can be edited as text: it must parse and keep the same keys, list lengths and value types (numbers may change between whole and fractional, within +-1e15), enum names such as `EWeatherType::Sunny` and trigger timespans must keep their form, and it is re-written in the game's own format (an unedited document is reproduced byte for byte). World-event edits show the quest-desync warning and need a second confirmation. **Station data stays view-only:** a station keeps the same inventory in up to three places, and counts typed by hand would bypass stack-size caps.
 
 None of the world edits have been tested in game (see [Tested status](#tested-status)).
 
 ## What it deliberately does NOT do
 
-- **No switches, levers, seals, doors or world events.** These are world-side state, and editing them can desync the world from your quests.
+- **No dedicated switch, lever, seal, door or world-event editing.** Raw values can be changed only in the experimental advanced views (the **Advanced browser** and **Stations / weather / events**), behind **Options > Enable experimental world edits**, with a specific warning and a second confirmation. These are world-side state: editing them can desync the world from your quests, and some edits amount to a forward quest jump. For example, flipping the Imaru spawn trigger or its progress tag would skip the lair-door step ([research/imaru_world.md](research/imaru_world.md), section 3: the minimal world edit).
 - **No forward quest jumps.** You can only go *back* on the main questline. The game moves you forward, so rewards, cutscenes and world events happen for real.
 - **No arbitrary quest steps.** You can't set quest variables by hand or pick a step that isn't a known, verified checkpoint.
 - **No tutorial quests.** First Steps, Getting Started, Ratcatcher and Rune Mysteries depend on hidden hand-offs, start-area trigger volumes and one-time pickups. They are excluded.
@@ -111,6 +113,7 @@ These things are not known. Contributions with evidence are welcome.
 - What any world edit does in game. For example, whether removing a defeated boss lets it respawn.
 - Whether progress tag values are read as integers or floats (the editor writes integers).
 - Whether a stale `Saved\SpudCache` could hide a world edit. If you edit a world, clear that folder first.
+- What any raw world edit does in game: switch, lever and trigger positions, weather timers and types, world-event trigger states and times. The game may ignore the value, act on it at once, or overwrite it on the next save. Station data is view-only partly because its three inventory copies may be reconciled in ways nobody has observed.
 
 ## Tested status
 
@@ -127,4 +130,6 @@ These things are not known. Contributions with evidence are welcome.
 | Main Quest revert (which checkpoint?) | _TBD_ | _not yet tested_ | |
 | World tab edits | _TBD_ | _not yet tested_ | |
 | Lodestones (activate/remove) | _TBD_ | _not yet tested_ | |
+| Advanced browser edits | _TBD_ | _not yet tested_ | |
+| Station / weather / world-event JSON edits | _TBD_ | _not yet tested_ | |
 | Map (fog, urns, burrows) | _TBD_ | _not yet tested_ | |

@@ -133,7 +133,9 @@ python -m dragonwilds_save_editor.spud "MyWorld.sav" selftest
 python -m dragonwilds_save_editor.lodestones "MyWorld.sav"          # table; add --json for JSON
 ```
 
-World edits (removing a defeated boss, changing a progress tag, activating a fixed lodestone) are made through the GUI, in memory on a `spud.WorldFile`, and written by `WorldFile.save()`: it refuses while the game runs and if the file changed on disk, snapshots all character and world saves, backs up the `.sav`, writes a temporary file, re-parses it and then replaces the original.
+World edits (removing a defeated boss, changing a progress tag, activating a fixed lodestone, and raw property edits in the Advanced browser) are made through the GUI, in memory on a `spud.WorldFile`, and written by `WorldFile.save()`: it refuses while the game runs and if the file changed on disk, snapshots all character and world saves, backs up the `.sav`, writes a temporary file, re-parses it and then replaces the original.
+
+The World tab's **Advanced browser** and **Stations / weather / events** view (`world_browser.py`, `world_json.py`, `gui/world_advanced.py`) are read-only unless the app-wide `ctx.experimental_enabled` flag is on (**Options > Enable experimental world edits**, off at every start). Their editable types, type checks, JSON rules and quest-sensitive classes are listed in [save-format.md](save-format.md#world-saves-property-types-and-embedded-json).
 
 ## Project layout
 
@@ -148,6 +150,8 @@ dragonwilds_save_editor/     the application package
                              schema-inference dev tool (infer.py) and the map/lodestone verifier (world.py)
   spud.py                    clean-room world-save (.sav, SPUD) reader and experimental writer
   lodestones.py              world lodestones: list; activate/remove the four fixed ones (experimental)
+  world_browser.py           Advanced browser logic: property types, type-checked edits, quest-sensitive classes
+  world_json.py              station, weather and world-event JSON embedded in world properties: find, validate, edit
   map.py                     fog of war, Sanguine Urns and kebbit burrows in the character save
   questline.py               the linear, revert-only main-quest checkpoint engine
   paths.py                   bundled-resource, user-data and game-save paths
@@ -176,7 +180,7 @@ pyproject.toml               package metadata and the `dragonwilds-save-editor` 
 - **Unknown fields are never changed:** `Backup`, `HistoricCorruption`, `SaveCount`, `meta_data.char_guid`.
 - **Every write is backed up and verified.** Write to a temporary file, read it back, check it, then swap it into place. Refuse to write while the game is running.
 - **Stack limits.** Counts are capped at the item's `max_stack` unless the user explicitly overrides it.
-- **No forward quest edits, no arbitrary quest steps, no world switches or events.** See [SCOPE.md](SCOPE.md#what-it-deliberately-does-not-do).
+- **No forward quest edits, no arbitrary quest steps, no dedicated switch, lever, seal, door or world-event editing.** Raw values only in the experimental advanced views (Advanced browser, Stations / weather / events), with a specific warning and a second confirmation; some raw edits are forward jumps in disguise (see [research/imaru_world.md](research/imaru_world.md)). See [SCOPE.md](SCOPE.md#what-it-deliberately-does-not-do).
 
 ## Quest checkpoints
 
