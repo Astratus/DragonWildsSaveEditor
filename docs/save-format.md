@@ -1,7 +1,7 @@
 # Character save format
 
 This page describes the RuneScape: Dragonwilds **character** save (`SaveCharacters\<CharacterName>.json`) as far as the community understands it, and how to edit it without breaking it.
-It applies to save `Version` 86 (patch 1.0.1 and later). World saves (`SaveGames\<WorldName>.sav`) use a different, binary format (SPUD) and are not covered here; see [research/world_save_survey.md](research/world_save_survey.md) for what is known about them.
+It applies to save `Version` 86 (patch 1.0.1 and later); the editor opens saves with any other `Version` read-only ([SCOPE.md](SCOPE.md#safety-model)). World saves (`SaveGames\<WorldName>.sav`) use a different, binary format (SPUD) and are not covered here; see [research/world_save_survey.md](research/world_save_survey.md) for what is known about them.
 
 Jagex does not document this format. Everything below was worked out from real saves and cross-checked against other community editors, so treat it as best current knowledge rather than a specification.
 

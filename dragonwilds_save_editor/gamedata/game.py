@@ -9,6 +9,8 @@ accepts the install root and returns it). Nothing is written, renamed or locked 
 
 import os
 import re
+import struct
+import zlib
 
 from . import zen
 from .iostore import FormatError, IoStore, PakFile
@@ -37,7 +39,7 @@ def read_game_version(paks_dir):
     try:
         pak = PakFile(os.path.join(paks_dir, PAK))
         ini = pak.read(GAME_INI).decode("utf-8", "replace")
-    except (OSError, KeyError, ValueError):
+    except (OSError, KeyError, ValueError, struct.error, zlib.error):
         return None
     m = re.search(r"^\s*ProjectVersion\s*=\s*(\S+)", ini, re.M)
     return m.group(1) if m else None

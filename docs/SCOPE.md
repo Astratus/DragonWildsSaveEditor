@@ -19,6 +19,7 @@ Target: RuneScape: Dragonwilds build 1.0.2.x, character save `Version` 86.
 | Side Quests | Revert one of a few fully understood side quests to an earlier checkpoint, for example to replay it (see [Side quests](#side-quests-independent-revert-only)). |
 | Map | Show or hide map regions (fog of war, cosmetic), and add or remove found Sanguine Urns and kebbit burrows. Only IDs from the bundled map catalog, or IDs the game already wrote, can be added. Removing a Sanguine Urn probably lowers max health by 10 (inferred, untested); the tab warns. |
 | Backups | List, create, restore, delete and prune backups of the character save or of the focused world save (the world list also shows the copies in the full snapshots). |
+| Characters | Manage whole character files (toolbar **Characters...**, or `dwsave chars`): list them, duplicate, rename, delete (moved to the editor's backups folder, never destroyed), export to a file and import from one. See [Character files](#character-files). |
 
 **World save** (`SaveGames\<World>.sav`), **experimental**. The toolbar's **World** row picks one focused world (by default the newest), which the World and Backups tabs use; it is saved separately from the character:
 
@@ -28,6 +29,20 @@ Target: RuneScape: Dragonwilds build 1.0.2.x, character save `Version` 86.
 - **Lodestones (experimental):** list the world's fast-travel lodestones, and activate or remove the four fixed world lodestones. Player-built lodestones are read-only: build or demolish them in game.
 
 None of the world edits have been tested in game (see [Tested status](#tested-status)).
+
+### Character files
+
+- **File names.** New files are named `<Name>#<N>.json` with the smallest free `N`, which tells apart characters with the same name. This follows the game's own naming scheme; the game's rule for choosing `N` is not known. The game's `.backup` and `.verbackup` copies and the editor's `.pyedit.bak` files move with their save on rename and delete, so the game never finds a stray copy of a character that was moved.
+- **Identity.** Rename keeps `meta_data.char_guid`, so worlds should keep recognising the character. Duplicate (and "import as a copy") gives the new file a fresh random GUID (32 hex digits, made the same way as the test fixtures'). This is an **inference**, untested in game. The evidence:
+  - world saves cache other characters by their GUID (`CachedCharacterStates`, see [research/world_save_survey.md](research/world_save_survey.md));
+  - world objects are claimed by character GUID (`Beds` carry a `ClaimingCharacterGuid`, see [research/lodestones.md](research/lodestones.md));
+  - another world editor reports that changing ownership-related world data breaks the ownership of locked chests and protection totems (its BUGS.md #001, cited in the world save survey).
+
+  So two files sharing one GUID would probably be treated as one character. A copy is therefore a new player to every world and may not own what the original built. The copy's item-instance GUIDs are also regenerated. This too is an inference: the format notes say a new item instance needs a fresh GUID and an existing one must never be reused. Everything else is copied unchanged, including `worlds_playtime`, `SaveCount`, `Backup` and, for a hardcore character, `Hardcore.AssociatedWorld`. That world doesn't know the copy's new GUID, so how the game treats a hardcore copy there is unknown; the editor warns before copying one. The original file's GUID is never changed.
+- **Names** are checked conservatively: 1-12 letters, digits, spaces, hyphens or underscores, starting and ending with a letter or digit. The game's real limits are not documented. Names such as `CON` are allowed, because the file is always `CON#1.json`, which Windows accepts. A duplicate may keep its original's name even if that name doesn't follow the rule.
+- **Supported versions only.** Duplicate, rename and import write a character file, so they follow the same version guard as Save. A save whose `Version` is not 86 is refused, for example the older Version 83, and so is any save while the installed game is newer than the editor was made for. The app's "Allow saving anyway" overrides this. It acknowledges exactly the problems shown, for this session only, and a problem already acknowledged in the red banner is not asked again. For `dwsave`, `--force-unsupported` overrides it. Delete and export only move or copy bytes and are not version-checked.
+- **Import** only accepts character saves with a valid GUID. A plain import is a byte-for-byte copy. With a new name or a new GUID, the file is rewritten only if it first round-trips byte for byte through the editor. It never overwrites a file: a new character gets the next free `<Name>#<N>.json`. If a character with the same GUID exists, it is replaced only on request, after a backup. If the names match, the file is replaced in place. Otherwise the new file is written first and the old one is then moved to the backups folder.
+- **Only in the game's folder layout.** These operations work only on files directly inside a `SaveCharacters` folder (next to its `SaveGames`), so the usual full snapshot always covers them. Export refuses to write into the character folder; use Duplicate there.
 
 ## What it deliberately does NOT do
 
@@ -101,13 +116,20 @@ Current line: 24 checkpoints, 17 very high, 4 high and 3 medium (disabled). Side
 ## Safety model
 
 1. **Per-file backup before every write.** Each save writes `<file>.<YYYYmmdd-HHMMSS>[-N].pyedit.bak` next to the original. Backups are never overwritten, and their size is checked.
-2. **Full snapshot before quest and world edits.** Before a Main Quest, Side Quests or World save, *all* character and world saves are copied to
-   `%LOCALAPPDATA%\DragonwildsSaveEditor\backups\pre-quest_<stamp>\` or `...\pre-world-edit_<stamp>\`, and the copies are hash-verified. Quest state lives partly in the world files, so this snapshot is the complete rollback.
+2. **Full snapshot before quest, world and character-file changes.** Before a Main Quest, Side Quests or World save, and before any duplicate, rename, delete or import of a character file, *all* character and world saves are copied to
+   `%LOCALAPPDATA%\DragonwildsSaveEditor\backups\pre-quest_<stamp>\`, `...\pre-world-edit_<stamp>\` or `...\pre-<action>_<stamp>\`, and the copies are verified. Quest state lives partly in the world files, so this snapshot is the complete rollback.
 3. **Refuses to save while the game is running.** The game holds saves in memory and would overwrite your edit, or the files could clash.
 4. **Byte-exact round trip.** The character file is rewritten in exactly the game's own formatting (tabs, line endings, number text, field order). Loading and saving an unedited file gives identical bytes. A `selftest` checks this.
 5. **Verify after write.** Files are written to a temporary file, read back and checked, then swapped into place. World saves also refuse to save if the file changed on disk since you opened it.
-6. **Unknown fields are never touched** (`Backup`, `HistoricCorruption`, `SaveCount`, the character GUID).
+6. **Unknown fields are never touched** (`Backup`, `HistoricCorruption`, `SaveCount`, the character GUID). The one exception is a new file made by Duplicate or by "import as a copy": it gets its own fresh character GUID (and fresh item GUIDs), see [Character files](#character-files). The original is never changed.
 7. **Edits stay in memory until you press Save.** The app warns you about unsaved character and world edits when you close it or switch worlds.
+8. **SpudCache is moved, never deleted.** If `Saved\SpudCache` has files when you save a world edit, the editor asks whether to clear it (default No, since clearing is untested in game). It only asks for a world in the game's own `SaveGames` folder: saving a copy elsewhere never touches the cache. Clearing *moves* the contents into that save's snapshot folder (`pre-world-edit_<stamp>\SpudCache`), so you can copy them back. Only items directly inside `SpudCache` are moved (links are skipped, and the folder itself stays). Nothing is moved while the game is running. Files the game still has locked stay in place, and the editor says which.
+9. **Read-only after a game update.** The editor opens a file **read-only** (a red banner explains why, and Save is turned off) when:
+   - a character save's `Version` is not 86 (for example the older Version 83);
+   - a world save has level data from a newer game engine version than the editor has seen;
+   - the installed game is newer than the 1.0.2.x build the editor was made for. The editor looks for the game the same way as **Help > Update item catalog** (offline, read only), but only on local fixed drives (never network shares or removable drives), and reads its version number. It checks once per session, so restart the editor after updating the game. If it doesn't find the game, it doesn't warn.
+
+   A game update may change the save format, and saving with old assumptions could damage the file. You can still look around. To save anyway, click **Allow saving anyway...** in the banner. That covers the problems shown at that moment until you close the editor; a file opened later with a different problem is read-only again. On the command line, `dwsave` refuses to write in these cases unless you pass `--force-unsupported`.
 
 ## Known unknowns
 
@@ -116,11 +138,13 @@ These things are not known. Contributions with evidence are welcome.
 **Character save**
 - What the trailing `Backup` number is. It changes every save and isn't a CRC32 or FNV hash. Working it out would need game-binary reverse engineering. Edited saves have loaded so far, so it seems not to be strictly checked.
 - What `HistoricCorruption`, `char_type` and `Hardcore.AssociatedWorld` mean.
+- How the game picks the `#<N>` in a character's file name, what its real character-name rules are, and how it handles two characters with the same GUID (the editor gives duplicates a new one).
 - The meaning of some status-effect fields (hashes, decay rates) and of map pin types and medal values.
 - Where the inventory sections end. The section start slots are known from real saves; the end slots are inferred.
 - What the game does with stacks above the normal maximum. The editor caps counts, so this doesn't come up in normal use.
 - A few unlock IDs (killed-once creatures) and fill-type IDs (watering can, compost bucket) don't appear in any extracted game data and show as unknown.
 - Some first-entry and one-time effects that may be account-wide rather than per character.
+- Which save versions besides 86 the editor could handle safely. Others open read-only (see the [safety model](#safety-model)). A patch can also change the format without changing `Version`; the installed-game check is there for that, but it only works when the editor finds the game.
 
 **Quests**
 - Whether a few quest flags are first-pickup-only, or are set by level trigger volumes that aren't in the extracted data. These are the "inferred" parts of the **high** checkpoints.
@@ -132,7 +156,7 @@ These things are not known. Contributions with evidence are welcome.
 **World save**
 - What any world edit does in game. For example, whether removing a defeated boss lets it respawn.
 - Whether progress tag values are read as integers or floats (the editor writes integers).
-- Whether a stale `Saved\SpudCache` could hide a world edit. If you edit a world, clear that folder first.
+- Whether a stale `Saved\SpudCache` could hide a world edit. The game keeps a working copy of the loaded world there (for example `L_World.lvl`). When it has files, **Save world** offers to clear it (see the [safety model](#safety-model)). Whether clearing it is needed, or has side effects, has not been tested in game.
 
 ## Tested status
 
@@ -151,3 +175,4 @@ These things are not known. Contributions with evidence are welcome.
 | World tab edits | _TBD_ | _not yet tested_ | |
 | Lodestones (activate/remove) | _TBD_ | _not yet tested_ | |
 | Map (fog, urns, burrows) | _TBD_ | _not yet tested_ | |
+| Characters (duplicate, rename, delete, import) | _TBD_ | _not yet tested_ | |

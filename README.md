@@ -37,14 +37,17 @@ The editor's code imports no networking module, and a unit test checks that. The
 | **World** *(experimental)* | Look inside the world picked in the toolbar's **World** row: defeated bosses, progress tags, cached guest characters, lodestones and an object search. A few small edits are possible, including activating or removing the four fixed lodestones, but **none have been tested in game**. |
 | **Map** | Show or hide map regions (fog of war), and view or edit the Sanguine Urns and kebbit burrows you have found. The fog is cosmetic: travel is gated by quest progress, not the map. |
 | **Backups** | Create, restore, delete and prune backups of the open character or the focused world. |
+| **Characters** (dialog) | **Characters...** in the toolbar's Character row (or **File > Manage characters...**) lists all your characters with name, last modified, playtime and total level. You can **duplicate**, **rename**, **delete**, **export** and **import** them. Delete moves the save to the editor's backups folder instead of destroying it. See [Managing characters](#managing-characters). |
 
-The toolbar has two rows: **Character** (open, save, revert the character save) and **World** (pick the world save that the World tab and world backups use, and save or revert it). Character and world saves are saved separately.
+The toolbar has two rows: **Character** (open, save, revert the character save, and manage your characters) and **World** (pick the world save that the World tab and world backups use, and save or revert it). Character and world saves are saved separately.
 
 ## Safety first
 
 - **Close the game completely** before you edit, including any launcher or background process. The game keeps your save in memory and will overwrite your changes. The editor refuses to save while it detects the game, but don't rely on that alone.
 - **Keep your own backup.** Copy the whole `%LOCALAPPDATA%\RSDragonwilds\Saved` folder somewhere safe before your first edit (paste that path into the Explorer address bar).
 - **The editor backs up too.** Every save writes a timestamped copy of the file next to it, and quest or world edits first snapshot *all* your character and world saves. See [Restoring a backup](#restoring-a-backup).
+- **After a game update, files open read-only.** If a save's version, or your installed game, is newer or different than the editor was made for (game build 1.0.2.x, character save Version 86), the editor shows a red banner and turns Save off. You can override it for the session ("Allow saving anyway..."), but waiting for an editor update is safer. See [docs/SCOPE.md](docs/SCOPE.md#safety-model).
+- **World saves and SpudCache.** The game keeps a working copy of a loaded world in `Saved\SpudCache`, and a stale copy may hide a world edit. When you save a world edit in the game's own save folder and that folder has files, the editor offers to clear it (default No; whether this helps is untested in game). It moves the files into the snapshot folder rather than deleting them, so this can be undone.
 - **Steam Cloud can undo your edits.** If your changes disappear when you start the game, Steam restored an older cloud copy. In Steam, right-click the game, choose **Properties > General** and turn off **Steam Cloud**, then edit again. You can turn it back on afterwards.
 - **In-game testing is still limited.** Treat quest reverts and all World edits as experimental. The current test status is in [docs/SCOPE.md](docs/SCOPE.md#tested-status).
 
@@ -80,11 +83,22 @@ The item catalog (item names, stack sizes, inventory tabs, unlock names) is incl
 
 | What | Location |
 |---|---|
-| Characters | `%LOCALAPPDATA%\RSDragonwilds\Saved\SaveCharacters\<CharacterName>.json` |
+| Characters | `%LOCALAPPDATA%\RSDragonwilds\Saved\SaveCharacters\<CharacterName>#<N>.json` |
 | Worlds | `%LOCALAPPDATA%\RSDragonwilds\Saved\SaveGames\<WorldName>.sav` |
 | Editor snapshots, logs and an updated item catalog (if you made one) | `%LOCALAPPDATA%\DragonwildsSaveEditor\` |
 
 `%LOCALAPPDATA%` is usually `C:\Users\<you>\AppData\Local`.
+
+### Managing characters
+
+**Characters...** (Character row of the toolbar) works on whole character files in `SaveCharacters`:
+
+- **Duplicate** makes a copy named `<Name>#<N>.json` (the next free number). The copy gets a **new character identity** (GUID), because two saves with one identity would claim to be the same character. Worlds therefore treat the copy as a new player: it may not own chests or buildings the original placed. Unsaved edits in the editor are not included. A **hardcore** character's copy stays tied to the same world, which doesn't know its new identity, so the editor warns first.
+- **Rename** changes the name inside the save and the file name together, and keeps the character's identity. Names use letters, digits, spaces, hyphens and underscores, up to 12 characters. This is a deliberately cautious rule; the game's own limits are not documented.
+- **Delete** asks first, then **moves** the save and its backup files to `%LOCALAPPDATA%\DragonwildsSaveEditor\backups\deleted-character_<date>\SaveCharacters\`. Copy it back into `SaveCharacters` to undo.
+- **Export** copies a save to a file you pick, outside the game's folder. **Import** adds a save file as a character. Like saving, it refuses save versions the editor doesn't support (including the older Version 83) unless you choose **Allow saving anyway** for that problem (this session only). If the same character (same identity) already exists, it asks whether to replace it (backed up first) or import a separate copy with a new identity.
+
+Every change refuses while the game is running and first snapshots all character and world saves (`pre-duplicate_<date>`, `pre-rename_<date>`, `pre-delete_<date>`, `pre-import_<date>`). From the command line: `dwsave chars list|duplicate|rename|delete|export|import` (see [docs/development.md](docs/development.md#character-files)).
 
 ### Restoring a backup
 
@@ -93,7 +107,7 @@ The item catalog (item names, stack sizes, inventory tabs, unlock names) is incl
 **By hand**, with the game closed:
 
 - **Character backups** sit next to your save, named like `MyCharacter.json.20260101-120000.pyedit.bak`. Copy one over `MyCharacter.json`, dropping the `.20260101-120000.pyedit.bak` part of the name.
-- **Full snapshots**, made before every Main Quest or World save, are in `%LOCALAPPDATA%\DragonwildsSaveEditor\backups\`. Each `pre-quest_<date>` or `pre-world-edit_<date>` folder holds a `SaveCharacters` and a `SaveGames` folder. Copy both back into `%LOCALAPPDATA%\RSDragonwilds\Saved\`, replacing the existing files.
+- **Full snapshots**, made before every Main Quest or World save and every change in **Characters...**, are in `%LOCALAPPDATA%\DragonwildsSaveEditor\backups\`. Each `pre-quest_<date>`, `pre-world-edit_<date>` or `pre-<action>_<date>` folder holds a `SaveCharacters` and a `SaveGames` folder. Copy both back into `%LOCALAPPDATA%\RSDragonwilds\Saved\`, replacing the existing files. A `SpudCache` folder in a `pre-world-edit_<date>` snapshot holds the game cache files the editor moved aside; copy it back too if you want the cache as it was.
 - Files ending in `.backup` or `.verbackup` are the game's own rotating copies. The editor never deletes them, but they are not a reliable backup.
 
 ## FAQ

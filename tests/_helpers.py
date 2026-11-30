@@ -12,7 +12,8 @@ save folders therefore resolve inside it, so no test reads or writes the real
 acts as a user-built catalog and takes precedence over the bundled one (data/catalog/); tests
 that need the bundled catalog point the user folder elsewhere (catalog.set_user_data_dir).
 REAL_LOCALAPPDATA keeps the original value (tests that opt in via DW_TEST_WORLD use explicit
-paths instead).
+paths instead). Installed-game detection for the version guard (compat) is switched off: the
+game counts as not found.
 """
 
 import atexit
@@ -41,7 +42,12 @@ if not os.environ.get("DW_TESTS_LOCALAPPDATA"):
     shutil.copytree(FIXTURE_CATALOG, os.path.join(_SESSION_DIR, "DragonwildsSaveEditor", "catalog"))
 TEST_LOCALAPPDATA = os.environ["DW_TESTS_LOCALAPPDATA"]
 
+from dragonwilds_save_editor import compat  # noqa: E402
 from dragonwilds_save_editor import save as dw_save  # noqa: E402
+
+# Game-build detection would find a real installation on the test machine: treat the game as
+# "not found" for the whole run (tests of the detection pass their own search folders).
+compat._installed = None
 
 SAVE_NAME = "sample_character.json"
 SAMPLE_SAVE = os.path.join(FIXTURES, SAVE_NAME)

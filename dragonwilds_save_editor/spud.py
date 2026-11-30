@@ -36,6 +36,7 @@ Format summary (as found in the real files)
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -50,9 +51,18 @@ __all__ = [
     "FormatError", "WorldFile", "WorldObject", "Property", "WORLD_SAVE_DIR",
     "type_name", "read_fstring", "encode_fstring", "decode_string_set",
     "encode_string_set", "decode_tag_map", "encode_tag_map", "decode_tagged_props",
+    "SPUD_CACHE_DIR", "spud_cache_files", "move_spud_cache", "spud_cache_summary",
 ]
 
 WORLD_SAVE_DIR = os.path.join(paths.game_saved_dir(), "SaveGames")
+# The game's working copy of the loaded world (e.g. L_World.lvl). A stale copy may shadow an edit.
+SPUD_CACHE_DIR = os.path.join(paths.game_saved_dir(), "SpudCache")
+
+# The (UE4, UE5) file-version pair in the level headers of the real world saves this reader was
+# written against (bytes 0a 02 00 00 f9 03 00 00, docs/research/world_save_survey.md). Level data
+# where EITHER number is higher is "unsupported": still readable, but WorldFile.save() refuses
+# unless allow_unsupported=True. Lower numbers (worlds started on older builds) are not flagged.
+KNOWN_ENGINE_VERSION = (522, 1017)
 
 PROGRESS_MANAGER_CLASS = "/Script/Dominion.WorldProgressManager"
 CACHED_CHARACTERS_CLASS = "/Script/Dominion.CachedCharacterStates"
@@ -785,8 +795,11 @@ class Level:
     def __init__(self, chunk, is_global):
         self.chunk = chunk
         self.is_global = is_global
-        level_name = read_fstring(chunk.header, 0)[0] if chunk.header else ""
+        level_name, p = read_fstring(chunk.header, 0) if chunk.header else ("", 0)
         self.level_name = level_name
+        # LEVL header: FString name + 8 version bytes (u32 UE4 + u32 UE5 file version).
+        self.engine_version = (struct.unpack_from("<II", chunk.header, p)
+                               if not is_global and len(chunk.header) >= p + 8 else None)
         self.name = GLOBAL_LEVEL if is_global else level_name
         meta = chunk.child(b"META")
         if meta is None:
@@ -819,6 +832,157 @@ def _game_is_running():
 
 def _snapshot_saves(label):
     return _dw_save().snapshot_game_saves(label)
+
+
+def _snapshot_root():
+    return _dw_save().snapshot_root()
+
+
+# --------------------------------------------------------------------------
+# Saved\SpudCache: list, and move aside (never deleted)
+# --------------------------------------------------------------------------
+_REPARSE_POINT = 0x400   # FILE_ATTRIBUTE_REPARSE_POINT (symlinks, junctions, ...)
+
+
+def _is_link(path):
+    """True for a symlink, a junction or any other Windows reparse point (never followed)."""
+    if os.path.islink(path):
+        return True
+    isjunction = getattr(os.path, "isjunction", None)   # Python 3.12+
+    if isjunction is not None and isjunction(path):
+        return True
+    try:
+        return bool(getattr(os.lstat(path), "st_file_attributes", 0) & _REPARSE_POINT)
+    except OSError:
+        return False
+
+
+def spud_cache_files(folder=None):
+    """Names of the files and folders directly in Saved\\SpudCache, sorted; [] if the folder is
+    missing or unreadable. Links and junctions are left out. Read-only."""
+    folder = folder or SPUD_CACHE_DIR
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    out = []
+    for n in names:
+        p = os.path.join(folder, n)
+        if _is_link(p) or not (os.path.isfile(p) or os.path.isdir(p)):
+            continue
+        out.append(n)
+    return sorted(out)
+
+
+def _real(path):
+    return os.path.normcase(os.path.realpath(path))
+
+
+def _inside(path, folder):
+    """True if path is strictly inside folder (both resolved, so links and junctions are followed)."""
+    path, folder = _real(path), _real(folder)
+    try:
+        return path != folder and os.path.commonpath([path, folder]) == folder
+    except ValueError:    # different drives
+        return False
+
+
+def _cross_device(e):
+    return e.errno == errno.EXDEV or getattr(e, "winerror", None) == 17   # ERROR_NOT_SAME_DEVICE
+
+
+def _move_entry(src, dst):
+    """Move one SpudCache entry: a rename where possible. Across drives only a plain file is
+    copied, verified and then removed; a folder across drives is refused."""
+    try:
+        os.rename(src, dst)
+        return
+    except OSError as e:
+        if not _cross_device(e) or not os.path.isfile(src):
+            raise
+    try:
+        shutil.copy2(src, dst)
+        with open(src, "rb") as a, open(dst, "rb") as b:
+            if a.read() != b.read():
+                raise OSError("the copy does not match the original")
+    except BaseException:
+        if os.path.lexists(dst):     # never leave a partial copy behind
+            os.remove(dst)
+        raise
+    try:
+        os.remove(src)
+    except OSError:
+        os.remove(dst)      # keep exactly one copy: the original
+        raise
+
+
+def move_spud_cache(dest=None, folder=None):
+    """Clear Saved\\SpudCache reversibly: MOVE its contents into `dest` (created if needed;
+    default <editor backups folder>/spudcache_<stamp>/SpudCache). Nothing is deleted.
+
+    Only entries directly inside `folder` (default SPUD_CACHE_DIR) are moved; links and
+    anything that resolves outside it are skipped, and the SpudCache folder itself is kept.
+    Moves nothing while the game is running (there is no override). A missing or empty folder
+    is not an error. Locked or otherwise unmovable entries stay in place and are listed in
+    "failed".
+
+    Returns {"folder", "dest", "moved": [names], "failed": [(name, reason)], "skipped": reason
+    or None}; "dest" is None when nothing was moved."""
+    folder = os.path.abspath(folder or SPUD_CACHE_DIR)
+    result = {"folder": folder, "dest": None, "moved": [], "failed": [], "skipped": None}
+    if not os.path.isdir(folder):
+        result["skipped"] = "there is no SpudCache folder"
+        return result
+    names = spud_cache_files(folder)
+    if not names:
+        result["skipped"] = "SpudCache is empty"
+        return result
+    if _game_is_running():
+        result["skipped"] = "the game is running"
+        return result
+    if dest is None:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        root = _snapshot_root()
+        base = os.path.join(root, "spudcache_%s" % stamp)
+        n = 2
+        while os.path.exists(base):
+            base = os.path.join(root, "spudcache_%s-%d" % (stamp, n))
+            n += 1
+        dest = os.path.join(base, "SpudCache")
+    dest = os.path.abspath(dest)
+    if _real(dest) == _real(folder) or _inside(dest, folder):
+        raise ValueError("the SpudCache backup folder must not be inside SpudCache")
+    created = []            # folders this call creates, innermost first
+    d = dest
+    while not os.path.exists(d) and os.path.dirname(d) != d:
+        created.append(d)
+        d = os.path.dirname(d)
+    os.makedirs(dest, exist_ok=True)
+    for name in names:
+        src = os.path.join(folder, name)
+        if _is_link(src) or not _inside(src, folder):
+            result["failed"].append((name, "not inside SpudCache (a link?)"))
+            continue
+        dst = os.path.join(dest, name)
+        if os.path.lexists(dst):
+            result["failed"].append((name, "already exists in %s" % dest))
+            continue
+        try:
+            _move_entry(src, dst)
+        except OSError as e:
+            result["failed"].append((name, e.strerror or str(e)))
+            continue
+        result["moved"].append(name)
+    if result["moved"]:
+        result["dest"] = dest
+    else:
+        # Remove only the folders this call created (innermost first), and only while empty.
+        for d in created:
+            try:
+                os.rmdir(d)
+            except OSError:
+                break
+    return result
 
 
 # --------------------------------------------------------------------------
@@ -1179,7 +1343,22 @@ class WorldFile:
                 raise OSError("backup copy %s does not match the original" % dest)
         return dest
 
-    def save(self, force=False, dry_run=False, snapshot=True):
+    def engine_versions(self):
+        """Sorted distinct (UE4, UE5) file versions found in the level headers."""
+        return sorted({lv.engine_version for lv in self.levels if lv.engine_version})
+
+    def unsupported_reason(self):
+        """Why this world looks newer than the editor knows (one sentence), or None."""
+        newer = [v for v in self.engine_versions()
+                 if v[0] > KNOWN_ENGINE_VERSION[0] or v[1] > KNOWN_ENGINE_VERSION[1]]
+        if not newer:
+            return None
+        return ("This world save has level data from a newer game engine version (%s) than the "
+                "editor was made for (%d/%d). A game update may have changed the world format."
+                % (", ".join("%d/%d" % v for v in newer), KNOWN_ENGINE_VERSION[0], KNOWN_ENGINE_VERSION[1]))
+
+    def save(self, force=False, dry_run=False, snapshot=True, clear_spud_cache=False,
+             spud_cache_dir=None, allow_unsupported=False):
         """Write pending edits back to self.path.
 
         Refuses while the game runs (unless force) or if the file changed on disk since it
@@ -1187,14 +1366,25 @@ class WorldFile:
         count, nothing but the edited property values changed, and every edit's final
         value present. Then snapshots all saves (snapshot=True), writes <file>.<stamp>.pyedit.bak,
         writes a temp file, re-reads and re-checks it, and os.replace()s it into place.
+
+        clear_spud_cache=True: after a successful write, move the contents of Saved\\SpudCache
+        (or spud_cache_dir) into <snapshot>/SpudCache with move_spud_cache() (nothing is
+        deleted; skipped while the game runs, even with force). Its result goes in
+        result["spud_cache"]; a problem there never undoes the world write.
+
+        Refuses (RuntimeError) a world whose level data is newer than the editor knows
+        (unsupported_reason()) unless allow_unsupported=True.
         Returns a dict describing what was done.
         """
         if not self.path:
             raise ValueError("this WorldFile has no path")
         result = {"path": self.path, "written": False, "dry_run": dry_run, "backup": None,
-                  "snapshot": None, "edits": len(self._expect)}
+                  "snapshot": None, "edits": len(self._expect), "spud_cache": None}
         if not self.dirty:
             return result
+        reason = None if allow_unsupported else self.unsupported_reason()
+        if reason:
+            raise RuntimeError(reason + " Not saved.")
         if not force and _game_is_running():
             raise RuntimeError("Dragonwilds is running; close the game before saving a world.")
         if not force and self._disk_sha is not None:
@@ -1228,7 +1418,28 @@ class WorldFile:
         self._load(new)
         self._disk_sha = hashlib.sha256(new).hexdigest()
         result["written"] = True
+        if clear_spud_cache:
+            snap = result["snapshot"]
+            dest = os.path.join(snap, "SpudCache") if snap and os.path.isdir(snap) else None
+            try:
+                result["spud_cache"] = move_spud_cache(dest, spud_cache_dir)
+            except Exception as e:   # the world is already written: report, don't raise
+                result["spud_cache"] = {"folder": spud_cache_dir or SPUD_CACHE_DIR, "dest": None, "moved": [],
+                                        "failed": [], "skipped": "SpudCache could not be cleared: %s" % e}
         return result
+
+
+def spud_cache_summary(res):
+    """One line describing a move_spud_cache() result (for status bars and dialogs)."""
+    if not res:
+        return ""
+    if res.get("skipped"):
+        return "SpudCache not cleared: %s." % res["skipped"]
+    text = "SpudCache: moved %d item(s) to %s." % (len(res["moved"]), res["dest"]) if res["moved"] else \
+        "SpudCache: nothing was moved."
+    if res["failed"]:
+        text += " Left in place: %s." % ", ".join("%s (%s)" % f for f in res["failed"][:5])
+    return text
 
 
 # --------------------------------------------------------------------------
@@ -1239,6 +1450,9 @@ def _cmd_info(w, a):
     print("Levels     : %d (incl. global)" % len(w.levels))
     print("Objects    : %d" % w.object_count())
     print("Destroyed  : %d" % sum(len(lv.destroyed) for lv in w.levels))
+    print("Engine     : %s" % (", ".join("%d/%d" % v for v in w.engine_versions()) or "-"))
+    if w.unsupported_reason():
+        print("WARNING    : %s" % w.unsupported_reason())
     try:
         print("Bosses     : %s" % (", ".join(w.defeated_bosses()) or "-"))
         print("Tags       : %d   Hooks: %d" % (len(w.tagged_values()), len(w.world_hooks())))

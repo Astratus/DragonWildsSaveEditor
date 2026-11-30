@@ -488,6 +488,77 @@ class WorldGuiTests(_TempWorlds):
         app.on_exit()
         self.assertFalse(self._exists())
 
+    def test_save_world_offers_to_clear_spud_cache(self):
+        from dragonwilds_save_editor.gui.app import App
+        big = self.copy(BIG)
+        cache = os.path.join(self.dir, "SpudCache")
+        os.makedirs(cache)
+        with open(os.path.join(cache, "L_World.lvl"), "wb") as f:
+            f.write(b"stale")
+        app = App(self.tk)
+        app.ctx.spud_cache_dir = cache
+        app.open_world_path(big)
+        # Declined: the world is saved, the cache stays.
+        app.ctx.world.remove_defeated_boss("ai_boss_imaru")
+        app.ctx.mark_world_dirty("removed Imaru")
+        answers = iter([True, False])
+        self.answer = None
+        with mock.patch.object(messagebox, "askyesno",
+                               side_effect=lambda t, m, **k: self.asked.append((m, k)) or next(answers)):
+            result = app.on_save_world()
+        self.assertIsNone(result["spud_cache"])
+        self.assertIn("SpudCache", self.asked[-1][0])
+        self.assertEqual(self.asked[-1][1].get("default"), "no")
+        self.assertNotIn("Recommended", self.asked[-1][0])
+        self.assertEqual(os.listdir(cache), ["L_World.lvl"])
+        # Accepted: moved into the editor's backups folder (the snapshot is mocked).
+        app.ctx.world.remove_defeated_boss("ai_boss_velgar")
+        app.ctx.mark_world_dirty("removed Velgar")
+        self.answer = True
+        result = app.on_save_world()
+        res = result["spud_cache"]
+        self.assertEqual(res["moved"], ["L_World.lvl"])
+        self.assertTrue(res["dest"].startswith(self.snaps))
+        self.assertEqual(os.listdir(cache), [])
+        with open(os.path.join(res["dest"], "L_World.lvl"), "rb") as f:
+            self.assertEqual(f.read(), b"stale")
+        self.assertIn("SpudCache: moved 1 item(s)", self.shown[-1])
+        app.root.destroy()
+
+    def test_world_copy_never_touches_spud_cache(self):
+        from dragonwilds_save_editor.gui.app import App
+        copy = self.copy(BIG, self.other)            # outside SaveGames: not live
+        cache = os.path.join(self.dir, "SpudCache")
+        os.makedirs(cache)
+        with open(os.path.join(cache, "L_World.lvl"), "wb") as f:
+            f.write(b"stale")
+        app = App(self.tk)
+        app.ctx.spud_cache_dir = cache
+        app.open_world_path(copy)
+        self.assertFalse(app.ctx.world_is_live)
+        app.tabs["World"].spud_dir = cache
+        tags = sorted(app.ctx.world.progress_tags())
+        edits = [lambda: app.ctx.world.remove_progress_tag(tags[0]),
+                 lambda: app.ctx.world.remove_progress_tag(tags[1]),
+                 lambda: app.ctx.world.remove_defeated_boss("ai_boss_velgar")]
+        saves = [app.on_save_world, lambda: app.tabs["World"].save_world(clear_cache=None),
+                 lambda: app.tabs["World"].save_world(confirm=False, clear_cache=True)]
+        for edit, save in zip(edits, saves):
+            edit()
+            app.ctx.mark_world_dirty("edit")
+            n = len(self.asked)
+            result = save()
+            self.assertTrue(result["written"])
+            self.assertFalse(any("SpudCache holds" in m for m, _ in self.asked[n:]))
+            self.assertIsNone(result["spud_cache"])
+            self.assertEqual(os.listdir(cache), ["L_World.lvl"])
+        # Even a direct ctx call asking to clear is ignored for a copy.
+        app.ctx.world.remove_defeated_boss("ai_boss_imaru")
+        app.ctx.mark_world_dirty("edit")
+        self.assertIsNone(app.ctx.write_world(clear_spud_cache=True, spud_cache_dir=cache)["spud_cache"])
+        self.assertEqual(os.listdir(cache), ["L_World.lvl"])
+        app.root.destroy()
+
     def _exists(self):
         try:
             return self.tk.winfo_exists()
