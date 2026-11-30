@@ -248,6 +248,16 @@ class WorldGuardTests(unittest.TestCase):
         self.assertEqual(H.read_bytes(self.path), before)
         self.assertTrue(w.save(allow_unsupported=True)["written"])
 
+    def test_newer_engine_version_refuses_save_as(self):
+        # The experimental local copy writes through save_as(): same version guard as save().
+        self.write(build_world().replace(VER, NEWER_VER))
+        w = dw_spud.WorldFile(self.path)
+        dest = os.path.join(self._tmp.name, "Copy.sav")
+        with self.assertRaises(RuntimeError):
+            w.save_as(dest)
+        self.assertFalse(os.path.exists(dest))
+        self.assertEqual(w.save_as(dest, allow_unsupported=True)["path"], os.path.abspath(dest))
+
     def test_older_engine_version_is_not_flagged(self):
         self.write(build_world().replace(VER, b"\x0a\x02\x00\x00\xf0\x03\x00\x00"))
         self.assertIsNone(dw_spud.WorldFile(self.path).unsupported_reason())

@@ -1033,6 +1033,7 @@ class WorldFile:
                 raise FormatError("duplicate object key %r" % o.key)
             self._by_key[o.key] = o
         self._expect = {}   # (object key, path) -> expected raw bytes after all edits
+        self._cinf_expect = {}   # INFO/CINF key -> expected raw bytes after all edits
 
     # ---- basic access -------------------------------------------------------
     def to_bytes(self, rebuild=False):
@@ -1072,7 +1073,7 @@ class WorldFile:
 
     @property
     def dirty(self):
-        return bool(self._expect)
+        return bool(self._expect or self._cinf_expect)
 
     # Integration helpers (added when the GUI/lodestone callers moved to dw_spud).
     @property
@@ -1161,7 +1162,10 @@ class WorldFile:
             if c.children is not None:
                 out.append((c.magic, c.header, len(c.children)))
                 stack.extend(reversed(c.children))
-            elif c.magic == b"PROP" and skip_prop:
+            elif skip_prop and (c.magic == b"PROP" or (
+                    c.magic == b"CINF" and c.parent is not None and c.parent.magic == b"INFO")):
+                # compared in _verify_new (PROP values; INFO/CINF raw or value by value). Any
+                # other CINF leaf (none seen so far) is compared byte for byte here.
                 out.append((c.magic, None, None))
             else:
                 out.append((c.magic, c.data, None))
@@ -1192,6 +1196,19 @@ class WorldFile:
         missing = set(self._expect) - seen
         if missing:
             raise FormatError("edits not found in output: %s" % sorted(missing))
+        if not self._cinf_expect:
+            # No header edit: compare the raw bytes, so a world whose CINF doesn't decode can
+            # still save other edits.
+            ca, cb = orig._cinf_chunk(), new_wf._cinf_chunk()
+            if (ca is None) != (cb is None) or (ca is not None and bytes(ca.data) != bytes(cb.data)):
+                raise FormatError("INFO/CINF changed without a recorded edit")
+            return True
+        a_inf, b_inf = orig.custom_info(), new_wf.custom_info()
+        if list(a_inf) != list(b_inf):
+            raise FormatError("the INFO/CINF keys changed")
+        for k, v in a_inf.items():
+            if bytes(b_inf[k]) != bytes(self._cinf_expect.get(k, v)):
+                raise FormatError("INFO/CINF %s: value is not what was expected" % k)
         return True
 
     # ---- WorldProgressManager --------------------------------------------------
@@ -1310,6 +1327,43 @@ class WorldFile:
         ends = offs[1:] + [dl]
         return {k: data[o:e] for k, o, e in zip(keys, offs, ends)}
 
+    # ---- INFO/CINF edits (added for the world-settings editor) -------------------
+    def _cinf_chunk(self):
+        info = self.root.child(b"INFO")
+        return info.child(b"CINF") if info is not None else None
+
+    @staticmethod
+    def encode_custom_info(table):
+        """Inverse of custom_info(): {key: raw bytes} (in order) -> CINF payload."""
+        keys, vals = list(table), [bytes(v) for v in table.values()]
+        offs, o = [], 0
+        for v in vals:
+            offs.append(o)
+            o += len(v)
+        return (struct.pack("<I", len(keys)) + b"".join(encode_fstring(k) for k in keys) +
+                struct.pack("<I", len(vals)) + b"".join(struct.pack("<I", x) for x in offs) +
+                struct.pack("<I", o) + b"".join(vals))
+
+    def set_custom_info(self, key, new_bytes):
+        """Replace the value bytes of an EXISTING INFO/CINF key (size may change; keys are
+        never added or removed). Returns True if the bytes changed."""
+        cinf = self._cinf_chunk()
+        if cinf is None:
+            raise LookupError("this world has no INFO/CINF table")
+        table = self.custom_info()
+        if self.encode_custom_info(table) != bytes(cinf.data):
+            raise FormatError("INFO/CINF does not re-encode exactly; refusing to edit it")
+        if key not in table:
+            raise KeyError("INFO/CINF has no key %r" % key)
+        new_bytes = bytes(new_bytes)
+        if bytes(table[key]) == new_bytes:
+            return False
+        table[key] = new_bytes
+        cinf.data = self.encode_custom_info(table)
+        cinf.mark_dirty()
+        self._cinf_expect[key] = new_bytes
+        return True
+
     def world_name(self):
         """Display name: WorldSaveSettings/WorldName of the global object, else INFO/CINF WorldName."""
         for lv in self.levels:
@@ -1379,7 +1433,8 @@ class WorldFile:
         if not self.path:
             raise ValueError("this WorldFile has no path")
         result = {"path": self.path, "written": False, "dry_run": dry_run, "backup": None,
-                  "snapshot": None, "edits": len(self._expect), "spud_cache": None}
+                  "snapshot": None, "edits": len(self._expect) + len(self._cinf_expect),
+                  "spud_cache": None}
         if not self.dirty:
             return result
         reason = None if allow_unsupported else self.unsupported_reason()
@@ -1427,6 +1482,46 @@ class WorldFile:
                 result["spud_cache"] = {"folder": spud_cache_dir or SPUD_CACHE_DIR, "dest": None, "moved": [],
                                         "failed": [], "skipped": "SpudCache could not be cleared: %s" % e}
         return result
+
+    def save_as(self, dest, force=False, allow_unsupported=False):
+        """Write this world, with its pending edits, to a NEW file `dest` (never overwrites).
+
+        The opened file and this object stay untouched (edits remain pending in memory).
+        Refuses while the game runs (unless force) or if dest already exists. Verifies the
+        output like save() (full re-parse; only the recorded edits differ from the opened
+        bytes), creates dest exclusively, reads it back and re-checks it; on any failure
+        dest is removed again. Like save(), refuses (RuntimeError) a world whose level data is
+        newer than the editor knows unless allow_unsupported=True. Returns {"path", "size", "edits"}."""
+        dest = os.path.abspath(dest)
+        if os.path.exists(dest):
+            raise FileExistsError("%s already exists; pick a new file name." % dest)
+        reason = None if allow_unsupported else self.unsupported_reason()
+        if reason:
+            raise RuntimeError(reason + " Not written.")
+        if not force and _game_is_running():
+            raise RuntimeError("Dragonwilds is running; close the game before writing a world.")
+        new = self.to_bytes()
+        self._verify_new(self.validate_bytes(new))
+        f = open(dest, "xb")   # exclusive: never replaces an existing file
+        ok = False
+        try:
+            with f:
+                f.write(new)
+                f.flush()
+                os.fsync(f.fileno())
+            with open(dest, "rb") as f:
+                back = f.read()
+            if back != new:
+                raise OSError("read-back of %s does not match what was written" % dest)
+            self._verify_new(self.validate_bytes(back))
+            ok = True
+        finally:
+            if not ok:
+                try:
+                    os.remove(dest)   # only ever the file this call created
+                except OSError:
+                    pass              # keep the original error visible
+        return {"path": dest, "size": len(new), "edits": len(self._expect) + len(self._cinf_expect)}
 
 
 def spud_cache_summary(res):

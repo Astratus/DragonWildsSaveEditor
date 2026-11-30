@@ -32,6 +32,7 @@ backup stays possible.
 import os
 import shutil
 import tempfile
+import tkinter as tk
 
 from .. import compat
 from .. import save as dw_save
@@ -112,6 +113,19 @@ def _same_path(a, b):
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
+class _PlainFlag:
+    """Stand-in for a tk.BooleanVar when there is no Tk root: get()/set() only."""
+
+    def __init__(self, value=False):
+        self._value = bool(value)
+
+    def get(self):
+        return self._value
+
+    def set(self, value):
+        self._value = bool(value)
+
+
 class AppContext:
     def __init__(self, root):
         self.root = root                 # the Tk root window (use as dialog parent)
@@ -138,6 +152,11 @@ class AppContext:
         self.world_event = None          # last world event: load/reload/save/restore/edit/close
         self._world_notes = []           # mark_world_dirty messages for the focused world
         self._world_listeners = []
+        # App-wide opt-in for experimental world edits (Options menu); off at every start.
+        try:
+            self.experimental_enabled = tk.BooleanVar(master=root, value=False)
+        except RuntimeError:   # no Tk root at all (headless library use, some tests)
+            self.experimental_enabled = _PlainFlag()
 
     # ---- notifications -------------------------------------------------------
     def on_change(self, fn):

@@ -133,6 +133,10 @@ class App:
         wm.add_separator()
         wm.add_command(label="Open world folder", command=self.on_open_world_folder)
         menubar.add_cascade(label="World", menu=wm)
+        om = tk.Menu(menubar, tearoff=0)
+        om.add_checkbutton(label="Enable experimental world edits", variable=self.ctx.experimental_enabled,
+                           command=self.on_toggle_experimental)
+        menubar.add_cascade(label="Options", menu=om)
         hm = tk.Menu(menubar, tearoff=0)
         hm.add_command(label="Update item catalog...", command=self.on_update_catalog)
         hm.add_command(label="Reset to bundled catalog", command=self.on_reset_catalog)
@@ -502,6 +506,25 @@ class App:
             return False
         return self.open_world_path(self.ctx.world_path, event="reload")
 
+    def on_toggle_experimental(self, confirm=True):
+        """Options > Enable experimental world edits: warn (default No) when turning it on."""
+        flag = self.ctx.experimental_enabled
+        if flag.get() and confirm and not messagebox.askyesno(
+                "Experimental world edits",
+                "Enable experimental world edits?\n\nThis unlocks two World tab features:\n"
+                "- Settings: edit the focused world's name, password, crossplay, clock and difficulty. "
+                "Saving backs up and snapshots every world first.\n"
+                "- Ownership > Make a local copy: writes a NEW world file owned by the open character. "
+                "The original world is never changed.\n\n"
+                "Both change parts of the world save that are only partly understood and have not been "
+                "tested in game. They may be ignored, undone or misread by the game, or damage the world "
+                "or lock you out of chests.\n\nClose the game first, and keep your own backup of the "
+                "Saved folder.",
+                icon="warning", default=messagebox.NO, parent=self.root):
+            flag.set(False)
+        self.set_status("Experimental world edits %s." % ("enabled" if flag.get() else "disabled"))
+        return flag.get()
+
     def on_open_world_folder(self):
         folder = os.path.dirname(os.path.abspath(self.ctx.world_path)) if self.ctx.world_path else (
             self.ctx.world_folder if os.path.isdir(self.ctx.world_folder) else os.path.expanduser("~"))
@@ -511,6 +534,9 @@ class App:
             messagebox.showerror(APP_TITLE, "Could not open %s:\n\n%s" % (folder, e), parent=self.root)
 
     def _on_world_change(self):
+        if self.ctx.world_event == "created":   # a new world file was written (e.g. a local copy)
+            self.ctx.world_event = None
+            self._refresh_world_choices()
         self.update_title()
 
     # ---- item catalog -----------------------------------------------------------

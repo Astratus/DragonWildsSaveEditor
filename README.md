@@ -34,7 +34,8 @@ The editor's code imports no networking module, and a unit test checks that. The
 | **Unlocks** | Lock or unlock recipes, building pieces and spells. |
 | **Main Quest** | Revert the main questline to an earlier, verified checkpoint, for example "ready to challenge Imaru". It only goes back, never forward. See [how it works](docs/SCOPE.md#the-main-questline-linear-revert-only). |
 | **Side Quests** | Revert a few fully understood side quests (A Room with a Garou, A Melody Remembered) to an earlier, verified checkpoint, for example to replay them. Only that quest changes. See [which ones and why](docs/SCOPE.md#side-quests-independent-revert-only). |
-| **World** *(experimental)* | Look inside the world picked in the toolbar's **World** row: defeated bosses, progress tags, cached guest characters, lodestones and an object search. A few small edits are possible, including activating or removing the four fixed lodestones, but **none have been tested in game**. |
+| **World** *(experimental)* | Look inside the world picked in the toolbar's **World** row: defeated bosses, progress tags, cached guest characters, lodestones, ownership (who owns the world and its chests) and an object search. A few small edits are possible, including activating or removing the four fixed lodestones and, with **Options > Enable experimental world edits**, making a new local copy of a server world owned by your character, but **none have been tested in game**. |
+| **World > Settings** *(experimental)* | View the focused world's name, password (masked, with a reveal toggle), crossplay flag, time of day, difficulty mode and custom difficulty values. With **Options > Enable experimental world edits** turned on, you can edit them. Custom values can only be edited in a world that is already Custom; switching between Standard and Custom isn't supported. **Not tested in game.** |
 | **Map** | Show or hide map regions (fog of war), and view or edit the Sanguine Urns and kebbit burrows you have found. The fog is cosmetic: travel is gated by quest progress, not the map. |
 | **Backups** | Create, restore, delete and prune backups of the open character or the focused world. |
 | **Characters** (dialog) | **Characters...** in the toolbar's Character row (or **File > Manage characters...**) lists all your characters with name, last modified, playtime and total level. You can **duplicate**, **rename**, **delete**, **export** and **import** them. Delete moves the save to the editor's backups folder instead of destroying it. See [Managing characters](#managing-characters). |
@@ -131,7 +132,7 @@ No, by design. You can only revert to verified checkpoints, so the game plays ev
 No. It makes no network connections at all, including **Help > Update item catalog**, which reads your installed game. See [Offline and private](#offline-and-private).
 
 **Does it work in multiplayer or on other people's worlds?**
-It isn't meant for that and has no multiplayer features.
+It isn't meant for that and has no multiplayer features. It never touches a live session or server. One experimental option works on files only: from a copy of a world you already have (from a dedicated server or a friend's game), it writes a new local world file owned by your character (see [docs/SCOPE.md](docs/SCOPE.md#what-it-edits)).
 
 **My edits vanished when I started the game.**
 That is almost always Steam Cloud. See [Safety first](#safety-first).

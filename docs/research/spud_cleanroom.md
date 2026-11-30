@@ -55,3 +55,41 @@ was not used.
   and `tests/test_world.py` were removed from the release).
 - Added to spud during integration: `WorldFile.original` and `WorldFile.changed_on_disk()`.
 - The old behavioural tests were re-expressed against spud in `tests/test_world_edits.py`.
+
+## World settings (2026-11-30)
+- Added `WorldFile.set_custom_info()` / `encode_custom_info()` (INFO/CINF edits) and CINF value checks in
+  `_verify_new`, for `world_settings.py`.
+- Third-party documents read (prose only, via a code-free summary): the OogaBoogaCode/RSDWSaveEditor
+  `README.md`; haithemobeidi/RSDragonWilds-WorldEditor `docs/DRAGONWILDS_SAVE_FORMAT_GUIDE.md`; and
+  haithemobeidi/RSDragonWilds-WorldEditor `BUGS.md`.
+- Project files read: `README.md`, `CONTRIBUTING.md`, `docs/SCOPE.md`, `docs/development.md`,
+  `docs/save-format.md`, `docs/research/world_save_survey.md`, `docs/research/spud_cleanroom.md`,
+  `docs/research/README.md`, `dragonwilds_save_editor/spud.py`, `dragonwilds_save_editor/gui/context.py`,
+  `dragonwilds_save_editor/gui/world_tab.py`, `dragonwilds_save_editor/gui/app.py`, `tests/_helpers.py`,
+  `tests/test_spud.py`, `tests/test_world_edits.py`, `tests/test_world_focus.py` and part of
+  `tests/test_catalog_setup.py`.
+- Real saves: copies of World A and World B (and their game `.backup` copies and an older snapshot of
+  World A) in a private temp folder, probed read-only with throwaway scripts.
+- Not opened: the source code of those two tools or any other third-party Dragonwilds tool.
+- Details: [world_settings.md](world_settings.md).
+
+## World ownership (2026-11-29/30)
+Uses the world-settings `WorldFile.set_custom_info()` for INFO/CINF edits; added
+`WorldFile.save_as()` and the new module `ownership.py`; details in
+[world_ownership.md](world_ownership.md).
+- Sources read: prose only. The README of B1GM4NT1NGS/RSDRagonwilds-Server-to-local-coverter,
+  BUGS.md and `docs/DRAGONWILDS_SAVE_FORMAT_GUIDE.md` of haithemobeidi/RSDragonWilds-WorldEditor
+  (fetched as rendered pages and summarised; no source file of either repo was opened). The
+  project's own `spud.py`, `gui/context.py`, `gui/app.py`, `gui/world_tab.py` and tests.
+- Real saves: the two local worlds, their game `.backup` files, an older copy of World A and
+  one character save, copied into a fresh private temp folder and probed read-only there.
+- Also used: Unreal Engine's documented delta serialization of map properties (a keys-to-remove
+  count and those keys, then the entry count and the entries), to read the first u32 of
+  `CustomDifficultySettings`.
+- Not opened: any source code of OogaBoogaCode/RSDWSaveEditor,
+  haithemobeidi/RSDragonWilds-WorldEditor (including `parser.py`, named in its BUGS.md),
+  B1GM4NT1NGS/RSDRagonwilds-Server-to-local-coverter or any other third-party Dragonwilds tool.
+- Format facts verified on the real files: CINF = u32 n + n FString keys + a PROP-shaped
+  value block (u32 n, offsets, u32 length, data) in key order; `GUID_A..D` are the four u32s of
+  `WorldSaveSettings/WorldSaveGuid`; the owner, object-owner and visitor fields listed in
+  world_ownership.md.
