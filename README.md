@@ -34,6 +34,7 @@ The editor's code imports no networking module, and a unit test checks that. The
 | **Unlocks** | Lock or unlock recipes, building pieces and spells. |
 | **Main Quest** | Revert the main questline to an earlier, verified checkpoint, for example "ready to challenge Imaru". It only goes back, never forward. See [how it works](docs/SCOPE.md#the-main-questline-linear-revert-only). |
 | **World** *(experimental)* | Look inside the world picked in the toolbar's **World** row: defeated bosses, progress tags, cached guest characters, lodestones and an object search. A few small edits are possible, including activating or removing the four fixed lodestones, but **none have been tested in game**. |
+| **World > Settings** *(experimental)* | View the focused world's name, password (masked, with a reveal toggle), crossplay flag, time of day, difficulty mode and custom difficulty values. With **Options > Enable experimental world edits** turned on, you can edit them. Custom values can only be edited in a world that is already Custom; switching between Standard and Custom isn't supported. **Not tested in game.** |
 | **Map** | Show or hide map regions (fog of war), and view or edit the Sanguine Urns and kebbit burrows you have found. The fog is cosmetic: travel is gated by quest progress, not the map. |
 | **Backups** | Create, restore, delete and prune backups of the open character or the focused world. |
 

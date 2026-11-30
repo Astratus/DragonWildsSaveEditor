@@ -55,3 +55,12 @@ was not used.
   and `tests/test_world.py` were removed from the release).
 - Added to spud during integration: `WorldFile.original` and `WorldFile.changed_on_disk()`.
 - The old behavioural tests were re-expressed against spud in `tests/test_world_edits.py`.
+
+## World settings (2026-11-30)
+- Added `WorldFile.set_custom_info()` / `encode_custom_info()` (INFO/CINF edits) and CINF value checks in
+  `_verify_new`, for `world_settings.py`.
+- Sources read: the SPUD spec (as above), this repo's notes, copies of the real saves (read-only probes),
+  and the prose only (README / docs, via a code-free summary) of OogaBoogaCode/RSDWSaveEditor and
+  haithemobeidi/RSDragonWilds-WorldEditor.
+- Not opened: the source code of those two tools or any other third-party Dragonwilds tool.
+- Details: [world_settings.md](world_settings.md).

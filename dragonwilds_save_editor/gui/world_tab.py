@@ -15,6 +15,7 @@ import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
 from .context import list_worlds  # noqa: F401
+from .world_settings_panel import WorldSettingsPanel
 from .. import lodestones as dw_lodestones
 from .. import save as dw_save
 from .. import spud as dw_spud
@@ -177,6 +178,10 @@ class WorldTab(ttk.Frame):
         self.obj_tree = self._tree(f, ("type", "value"), ("Type", "Value"), (110, 500), show="tree headings")
         self.obj_tree.column("#0", width=420)
         self.obj_tree.heading("#0", text="Object / property")
+
+        # World settings (name, password, crossplay, clock, difficulty): its own module.
+        self.settings_panel = WorldSettingsPanel(nb, self.ctx)
+        nb.add(self.settings_panel, text="Settings (experimental)")
 
         self._update_buttons()
 

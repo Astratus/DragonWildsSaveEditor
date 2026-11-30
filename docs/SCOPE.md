@@ -25,6 +25,13 @@ Target: RuneScape: Dragonwilds build 1.0.2.x, character save `Version` 86.
 - Remove a defeated boss from the world's progress list.
 - Change or remove a world progress tag value.
 - **Lodestones (experimental):** list the world's fast-travel lodestones, and activate or remove the four fixed world lodestones. Player-built lodestones are read-only: build or demolish them in game.
+- **World settings (experimental, World > Settings):** view the world's name, password, crossplay flag, in-game time of day, difficulty mode and custom difficulty values. Editing requires **Options > Enable experimental world edits**, which is off at every start.
+  - Settings stored twice (in the world's header table and in its `WorldSaveSettings`) are edited in both copies, so the copies stay consistent.
+  - The world name is changed, but not the file name or the internal slot name.
+  - The password is shown masked and is never logged.
+  - The time of day is changed within the current in-game day.
+  - The difficulty mode is read-only. Custom difficulty values can only be edited in a world that is already Custom. For a Standard world they are shown read-only, because switching between Standard and Custom is known to break ownership of chests and totems.
+  - Only the type of a value is checked, because the valid ranges are unknown. Details: [research/world_settings.md](research/world_settings.md).
 
 None of the world edits have been tested in game (see [Tested status](#tested-status)).
 
@@ -37,6 +44,7 @@ None of the world edits have been tested in game (see [Tested status](#tested-st
 - **No side quests**, apart from the hidden helper records some main quests use.
 - **No multiplayer features**, and none will be added.
 - **No game-file mods.** Only save files are read and written.
+- **No difficulty-mode switching** (Standard to Custom or back). Third-party reports say it breaks ownership of chests and protection totems.
 - Adding new world progress tags isn't supported. It also doesn't update the game's own `.sav.backup` copy.
 
 ## The main questline: linear, revert-only
@@ -111,6 +119,13 @@ These things are not known. Contributions with evidence are welcome.
 - What any world edit does in game. For example, whether removing a defeated boss lets it respawn.
 - Whether progress tag values are read as integers or floats (the editor writes integers).
 - Whether a stale `Saved\SpudCache` could hide a world edit. If you edit a world, clear that folder first.
+- **World settings:**
+  - Which copy the game reads: the header table, `WorldSaveSettings`, or something else.
+  - Whether a renamed world still shows in the in-game list when its file name no longer matches.
+  - What the difficulty mode codes mean. 0 = Standard is observed; 3 = Custom is inferred. What `HardcoreState` means is also unknown.
+  - The names, ranges and defaults of the custom difficulty values.
+  - That the stored time counts in-game minutes from midnight of day 0. This is inferred, not confirmed.
+  - Whether an edited password or crossplay flag takes effect.
 
 ## Tested status
 
@@ -127,4 +142,5 @@ These things are not known. Contributions with evidence are welcome.
 | Main Quest revert (which checkpoint?) | _TBD_ | _not yet tested_ | |
 | World tab edits | _TBD_ | _not yet tested_ | |
 | Lodestones (activate/remove) | _TBD_ | _not yet tested_ | |
+| World settings (name, password, crossplay, clock, custom values) | _TBD_ | _not yet tested_ | |
 | Map (fog, urns, burrows) | _TBD_ | _not yet tested_ | |
