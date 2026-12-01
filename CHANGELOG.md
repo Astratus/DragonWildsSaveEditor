@@ -7,6 +7,10 @@ Every 0.x release is published as a GitHub **pre-release**. In-game testing is l
 
 ## [Unreleased]
 
+### Added
+
+- `DWSAVE_SAVED_DIR` and the command-line `--saved-dir FOLDER` option select a custom game save root, including for server saves on Linux. `chars --dir` still takes precedence for the character folder; editor data and backup destinations keep their usual locations.
+
 ## [0.2.0] - 2026-11-30
 
 **Pre-release: please help test it.** Very little in this release has been tested in the actual game yet. Back up your whole `%LOCALAPPDATA%\RSDragonwilds\Saved` folder before you save any edit, and treat every world edit as experimental.

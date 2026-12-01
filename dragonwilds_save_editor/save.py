@@ -338,9 +338,6 @@ def game_is_running():
     return GAME_PROCESS_HINT in out.lower()
 
 
-GAME_SAVED_DIR = paths.game_saved_dir()
-
-
 def snapshot_root():
     """Where full snapshots go: %LOCALAPPDATA%/DragonwildsSaveEditor/backups (created on demand)."""
     return paths.user_data_dir("backups")
@@ -354,7 +351,7 @@ def snapshot_game_saves(label="full", saved_dir=None, dest_root=None):
     which this editor never modifies, so a full snapshot is the only complete rollback.
     """
     if saved_dir is None:
-        saved_dir = GAME_SAVED_DIR
+        saved_dir = paths.game_saved_dir()
     if dest_root is None:
         dest_root = snapshot_root()
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -837,6 +834,7 @@ def build_parser():
         description="RuneScape: Dragonwilds character save editor",
         epilog="Item catalog: bundled; `dwsave catalog status` shows it, `dwsave catalog build` "
                "optionally rebuilds it from your installed game (read only; no network).")
+    paths.add_saved_dir_argument(p)
     p.add_argument("save", help="path to the character .json save")
     p.add_argument("--dry-run", action="store_true", help="show what would change, write nothing")
     p.add_argument("--force", action="store_true", help="write even if the game seems to be running")
@@ -917,15 +915,25 @@ def main(argv=None):
     if argv and argv[0] == "catalog":
         # dwsave catalog build|status: the catalog module's own command line.
         return catalog.main(argv[1:])
-    # dwsave [--force] [--force-unsupported] chars list|duplicate|rename|delete|export|import:
+    # dwsave [global options] chars list|duplicate|rename|delete|export|import:
     # character file management. The chars parser accepts these flags before its subcommand too.
     lead = 0
-    while lead < len(argv) and argv[lead] in CHARS_GLOBAL_FLAGS:
-        lead += 1
+    while lead < len(argv):
+        if argv[lead] in CHARS_GLOBAL_FLAGS or argv[lead].startswith("--saved-dir="):
+            lead += 1
+        elif argv[lead] == "--saved-dir" and lead + 1 < len(argv):
+            lead += 2
+        else:
+            break
     if lead < len(argv) and argv[lead] in ("chars", "characters"):
         from . import characters
         return characters.main(argv[:lead] + argv[lead + 1:])
     a = build_parser().parse_args(argv)
+    with paths.saved_dir_override(a.saved_dir):
+        return _run_command(a)
+
+
+def _run_command(a):
     try:
         try:
             game = GameData()

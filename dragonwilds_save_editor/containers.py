@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from . import paths
 from . import save as dw_save
 from . import spud
 
@@ -374,11 +375,17 @@ def format_location(loc):
 # --------------------------------------------------------------------------
 def main(argv=None):
     ap = argparse.ArgumentParser(description="List the chests and containers in a Dragonwilds world save (read only)")
+    paths.add_saved_dir_argument(ap)
     ap.add_argument("file")
     ap.add_argument("filter", nargs="?", default="", help="only containers whose name, class, level or items contain this")
     ap.add_argument("--items", action="store_true", help="also list each container's items")
     ap.add_argument("--all", action="store_true", help="include empty containers")
     a = ap.parse_args(argv)
+    with paths.saved_dir_override(a.saved_dir):
+        return _run_command(a)
+
+
+def _run_command(a):
     try:
         w = spud.WorldFile(a.file)
     except (spud.FormatError, OSError) as e:

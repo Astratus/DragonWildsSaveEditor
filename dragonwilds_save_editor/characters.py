@@ -73,7 +73,7 @@ import sys
 import time
 from datetime import datetime
 
-from . import compat
+from . import compat, paths
 from . import save as dw_save
 
 GameRunningError = dw_save.GameRunningError
@@ -113,8 +113,8 @@ class CharacterExistsError(RuntimeError):
 # --------------------------------------------------------------------------
 
 def characters_dir():
-    """The game's SaveCharacters folder (read at call time, so tests can patch save.GAME_SAVED_DIR)."""
-    return os.path.join(dw_save.GAME_SAVED_DIR, "SaveCharacters")
+    """The configured game's SaveCharacters folder, resolved at call time."""
+    return os.path.join(paths.game_saved_dir(), "SaveCharacters")
 
 
 def validate_name(name):
@@ -729,8 +729,9 @@ def _cmd_import(a):
 
 
 def _common_options(p, suppress):
-    """--dir/--force/--force-unsupported, accepted before or after the subcommand."""
+    """Shared options, accepted before or after the subcommand."""
     kw = {"default": argparse.SUPPRESS} if suppress else {}
+    paths.add_saved_dir_argument(p, suppress=suppress)
     p.add_argument("--dir", help="character folder (default: the game's SaveCharacters)",
                    **({"default": None} if not suppress else kw))
     p.add_argument("--force", action="store_true", help="write even if the game seems to be running", **kw)
@@ -779,6 +780,11 @@ def build_parser():
 
 def main(argv=None):
     a = build_parser().parse_args(sys.argv[1:] if argv is None else list(argv))
+    with paths.saved_dir_override(a.saved_dir):
+        return _run_command(a)
+
+
+def _run_command(a):
     a.dir = a.dir or characters_dir()
     try:
         return a.fn(a) or 0

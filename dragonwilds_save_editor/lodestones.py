@@ -369,9 +369,15 @@ def summary(rows):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="List lodestones in a Dragonwilds world save (read-only).")
+    paths.add_saved_dir_argument(ap)
     ap.add_argument("world", help="path to a world .sav (a copy is fine)")
     ap.add_argument("--json", action="store_true", help="print JSON rows")
     a = ap.parse_args(argv)
+    with paths.saved_dir_override(a.saved_dir):
+        return _run_command(a)
+
+
+def _run_command(a):
     rows = list_lodestones(a.world)
     if a.json:
         print(json.dumps({"summary": summary(rows), "rows": rows}, indent=1, default=list))

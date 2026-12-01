@@ -72,7 +72,7 @@ class _CharsCase(unittest.TestCase):
         self.game_running = False
         for p in (mock.patch.object(dw_save, "snapshot_root", return_value=self.snaps),
                   mock.patch.object(dw_save, "game_is_running", side_effect=lambda: self.game_running),
-                  mock.patch.object(dw_save, "GAME_SAVED_DIR", self.saved)):
+                  mock.patch.object(C.paths, "game_saved_dir", return_value=self.saved)):
             p.start()
             self.addCleanup(p.stop)
 

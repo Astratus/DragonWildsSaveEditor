@@ -146,6 +146,8 @@ The item catalog (item names, stack sizes, inventory tabs, unlock names) is incl
 
 `%LOCALAPPDATA%` is usually `C:\Users\<you>\AppData\Local`.
 
+To use a different `Saved` folder, set `DWSAVE_SAVED_DIR` before starting the editor, or use `--saved-dir FOLDER` on the command line. The folder should contain `SaveCharacters`, `SaveGames` and, if present, `SpudCache`. Editor snapshots, logs and settings keep their usual location.
+
 ### Managing characters
 
 **Characters...** (Character row of the toolbar) works on whole character files in `SaveCharacters`:
@@ -176,10 +178,19 @@ python3 -m venv ~/dwsave
 ~/dwsave/bin/pip install git+https://github.com/Astratus/DragonWildsSaveEditor.git
 
 ~/dwsave/bin/dwsave "MyCharacter#1.json" summary --json                    # read-only run summary
-~/dwsave/bin/dwsave chars list --dir /path/to/SaveCharacters                # list characters
+~/dwsave/bin/dwsave --saved-dir /path/to/Saved chars list                   # list characters
 ~/dwsave/bin/python -m dragonwilds_save_editor.spud MyWorld.sav info        # world, read-only
 ~/dwsave/bin/python -m dragonwilds_save_editor.spud MyWorld.sav containers  # chests, read-only
 ```
+
+For several commands, set the save root in your shell:
+
+```sh
+export DWSAVE_SAVED_DIR=/path/to/Saved
+~/dwsave/bin/dwsave chars list
+```
+
+`--saved-dir` overrides the environment variable for one command; `chars --dir` overrides the character folder. File paths such as `MyWorld.sav` still refer to the current directory unless you give an absolute path. See [save-root options](docs/development.md#save-root) for the world commands and Windows examples.
 
 Character edits take `--dry-run` to preview. World saves are read-only from the command line for now; world edits, a server-running check on Linux and a Linux release are on the [roadmap](docs/SCOPE.md#purpose-and-direction). All commands are in [docs/development.md](docs/development.md).
 
@@ -213,7 +224,7 @@ The editor is packaged with PyInstaller, and some antivirus products flag new, u
 If a save's version, or your installed game, is newer than the editor was made for, it opens saves read-only behind a red banner. Waiting for an editor update is safest. See [Safety first](#safety-first).
 
 **Does it work on Steam Deck or Linux, or with other stores?**
-The app is made for the Steam version on Windows. The command line runs on Linux (see [For server hosts](#for-server-hosts-and-scripting)); the app on Linux or under Proton is untested. The editor looks for saves in `%LOCALAPPDATA%\RSDragonwilds\Saved`; if your copy of the game keeps them elsewhere, use **Open...** to pick the file.
+The app is made for the Steam version on Windows. The command line runs on Linux (see [For server hosts](#for-server-hosts-and-scripting)); the app on Linux or under Proton is untested. The editor looks for saves in `%LOCALAPPDATA%\RSDragonwilds\Saved` by default. If your copy of the game keeps them elsewhere, set `DWSAVE_SAVED_DIR` before starting the app, or use **Open...** to pick a file.
 
 **My edits vanished when I started the game.**
 That is almost always Steam Cloud. See [Safety first](#safety-first).

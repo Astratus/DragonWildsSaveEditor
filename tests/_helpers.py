@@ -5,7 +5,7 @@ random GUIDs) built by tests/make_fixture.py; it sits at Black Knight's Fortress
 tests/fixtures/sample_character_v83.json is an older (save Version 83) sample.
 tests/fixtures/catalog/ is a small subset of the item catalog (tests/make_catalog_fixture.py).
 
-Isolation: before the package is imported, LOCALAPPDATA is pointed at a temporary folder for
+Isolation: before the package is imported, DWSAVE_SAVED_DIR is cleared and LOCALAPPDATA is pointed at a temporary folder for
 the whole test run. The editor's user-data folder (catalog, snapshots, logs) and the game's
 save folders therefore resolve inside it, so no test reads or writes the real
 %LOCALAPPDATA%. The fixture catalog is copied to <temp>/DragonwildsSaveEditor/catalog, where it
@@ -35,6 +35,7 @@ FIXTURES = os.path.join(ROOT, "tests", "fixtures")
 FIXTURE_CATALOG = os.path.join(FIXTURES, "catalog")
 
 REAL_LOCALAPPDATA = os.environ.get("LOCALAPPDATA", "")
+os.environ.pop("DWSAVE_SAVED_DIR", None)
 if not os.environ.get("DW_TESTS_LOCALAPPDATA"):
     _SESSION_DIR = tempfile.mkdtemp(prefix="dw-tests-")
     atexit.register(shutil.rmtree, _SESSION_DIR, True)
