@@ -86,6 +86,27 @@ python -m dragonwilds_save_editor.save "MyCharacter#1.json" selftest
 - `selftest` checks that loading and re-writing the file reproduces it byte for byte. Run it on a copy after any change to the writer.
 - `summary` prints a read-only run summary (the same as the Character tab's): playtime, skills, main-quest position, map, unlock, journal and inventory counts, and with `--world` the world's defeated bosses and lodestones. `--json` prints it as JSON. Anything the save does not record is left out, never guessed. It writes nothing.
 
+### Save root
+
+`DWSAVE_SAVED_DIR` selects the game's `Saved` folder, containing `SaveCharacters`, `SaveGames` and `SpudCache`. Set it before starting the GUI or command-line tool:
+
+```powershell
+$env:DWSAVE_SAVED_DIR = "D:\Server\Saved"
+dwsave chars list
+```
+
+On Linux, use `export DWSAVE_SAVED_DIR=/path/to/Saved`. If the variable is unset or empty, the existing platform default is used. `--saved-dir FOLDER` overrides it for one command:
+
+```powershell
+dwsave --saved-dir "D:\Server\Saved" chars list
+dwsave --saved-dir "D:\Server\Saved" "D:\Server\Saved\SaveCharacters\MyCharacter#1.json" summary --json
+python -m dragonwilds_save_editor.spud --saved-dir "D:\Server\Saved" "D:\Server\Saved\SaveGames\MyWorld.sav" info
+```
+
+For `dwsave`, put the option before `chars` (or `characters`) or the character-save path. The character-management command also accepts it before or after its subcommand, for example `dwsave chars list --saved-dir FOLDER`. An explicit `chars --dir` takes precedence for the character folder. The `spud`, `containers` and `lodestones` module commands accept `--saved-dir` before the world-save path.
+
+Positional save paths and `summary --world` remain absolute or relative to the current directory; the save-root option does not prepend a folder to them. Editor data and backup destinations remain separate, under `%LOCALAPPDATA%\DragonwildsSaveEditor` on Windows or `$XDG_DATA_HOME/DragonwildsSaveEditor` (default `~/.local/share/DragonwildsSaveEditor`) on Linux.
+
 ### Character files
 
 `dwsave chars` (module `characters.py`) manages whole character files in the game's `SaveCharacters` folder, or in `--dir FOLDER`:
@@ -100,7 +121,7 @@ dwsave chars import hero.json [--name N] [--replace | --as-copy]
 ```
 
 - A character can be named by path, by file name in the folder, or by its in-game name if that is unique.
-- `--dir`, `--force` and `--force-unsupported` can go before or after the subcommand. Only folders named `SaveCharacters` are accepted for changes, and only files directly inside them. A file name or character name is looked up in that folder first; a path outside it is refused.
+- `--dir`, `--saved-dir`, `--force` and `--force-unsupported` can go before or after the subcommand. Only folders named `SaveCharacters` are accepted for changes, and only files directly inside them. A file name or character name is looked up in that folder first; a path outside it is refused.
 - Every command that writes into the folder refuses while the game runs (`--force` overrides) and snapshots all saves first (`pre-duplicate`, `pre-rename`, `pre-delete`, `pre-import`, via `save.snapshot_game_saves`). It writes with `save.write_file_verified`: a temp file that is re-read and compared byte for byte, parsed as a character save, then moved into place and compared again. It never overwrites another file.
 - Duplicate, rename and import use the same version guard as `dwsave <save> <write command>`: an unsupported save `Version` (anything but `compat.SUPPORTED_SAVE_VERSIONS`, so Version 83 too) or a newer installed game is refused (`compat.UnsupportedVersionError`) unless `--force-unsupported` is given (library: `allow_unsupported=True`). Delete and export only move or copy bytes and are not version-checked.
 - A save is rewritten (rename, duplicate, import with `--name` or `--as-copy`) only if it round-trips byte for byte through the editor first; a plain import is a byte copy.

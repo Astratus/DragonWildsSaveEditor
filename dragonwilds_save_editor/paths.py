@@ -7,20 +7,25 @@
                            sys._MEIPASS).
 * user_data_dir()        - per-user writable folder for snapshots, logs and settings:
                            %LOCALAPPDATA%\\DragonwildsSaveEditor (created on demand).
-* game_saved_dir()       - the game's own save root: %LOCALAPPDATA%\\RSDragonwilds\\Saved.
+* game_saved_dir()       - the game's save root, selected by --saved-dir or
+                           DWSAVE_SAVED_DIR, else %LOCALAPPDATA%\\RSDragonwilds\\Saved.
 
-No user-specific path is hard-coded anywhere; everything derives from LOCALAPPDATA
-(with a home-directory fallback on systems that do not set it).
+Editor data derives from LOCALAPPDATA, with a home-directory fallback on systems
+that do not set it. Selecting a game save root does not move editor data.
 """
 
+import argparse
 import os
 import sys
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 APP_DIR_NAME = "DragonwildsSaveEditor"
 GAME_DIR_NAME = "RSDragonwilds"
 
 PACKAGE_NAME = "dragonwilds_save_editor"
 _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
+_SAVED_DIR = ContextVar("saved_dir", default=None)
 
 
 def base_dir():
@@ -54,5 +59,42 @@ def user_data_dir(*parts):
 
 
 def game_saved_dir():
-    """%LOCALAPPDATA%\\RSDragonwilds\\Saved (may not exist; never created here)."""
+    """Configured game save root (may not exist; never created here)."""
+    return _SAVED_DIR.get() or default_game_saved_dir()
+
+
+def default_game_saved_dir():
+    """Environment/platform save root, independent of a command-line invocation."""
+    override = os.environ.get("DWSAVE_SAVED_DIR")
+    if override:
+        return os.path.abspath(os.path.expanduser(override))
     return os.path.join(_local_appdata(), GAME_DIR_NAME, "Saved")
+
+
+def _saved_dir_argument(value):
+    if not value:
+        raise argparse.ArgumentTypeError("save folder must not be empty")
+    return value
+
+
+def add_saved_dir_argument(parser, suppress=False):
+    parser.add_argument("--saved-dir", metavar="FOLDER",
+                        type=_saved_dir_argument,
+                        default=argparse.SUPPRESS if suppress else None,
+                        help="game Saved root (overrides DWSAVE_SAVED_DIR; contains "
+                             "SaveCharacters, SaveGames and SpudCache)")
+
+
+@contextmanager
+def saved_dir_override(folder):
+    """Select a save root for this invocation without changing the process environment."""
+    if folder is not None:
+        if not folder:
+            raise ValueError("save folder must not be empty")
+        folder = os.path.abspath(os.path.expanduser(folder))
+    token = _SAVED_DIR.set(folder) if folder is not None else None
+    try:
+        yield
+    finally:
+        if token is not None:
+            _SAVED_DIR.reset(token)

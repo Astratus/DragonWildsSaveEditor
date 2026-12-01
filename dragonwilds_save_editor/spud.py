@@ -54,9 +54,10 @@ __all__ = [
     "SPUD_CACHE_DIR", "spud_cache_files", "move_spud_cache", "spud_cache_summary",
 ]
 
-WORLD_SAVE_DIR = os.path.join(paths.game_saved_dir(), "SaveGames")
+# GUI startup defaults must not capture a command's temporary root during a lazy import.
+WORLD_SAVE_DIR = os.path.join(paths.default_game_saved_dir(), "SaveGames")
 # The game's working copy of the loaded world (e.g. L_World.lvl). A stale copy may shadow an edit.
-SPUD_CACHE_DIR = os.path.join(paths.game_saved_dir(), "SpudCache")
+SPUD_CACHE_DIR = os.path.join(paths.default_game_saved_dir(), "SpudCache")
 
 # The (UE4, UE5) file-version pair in the level headers of the real world saves this reader was
 # written against (bytes 0a 02 00 00 f9 03 00 00, docs/research/world_save_survey.md). Level data
@@ -878,7 +879,7 @@ def _is_link(path):
 def spud_cache_files(folder=None):
     """Names of the files and folders directly in Saved\\SpudCache, sorted; [] if the folder is
     missing or unreadable. Links and junctions are left out. Read-only."""
-    folder = folder or SPUD_CACHE_DIR
+    folder = folder or os.path.join(paths.game_saved_dir(), "SpudCache")
     try:
         names = os.listdir(folder)
     except OSError:
@@ -938,7 +939,7 @@ def move_spud_cache(dest=None, folder=None):
     """Clear Saved\\SpudCache reversibly: MOVE its contents into `dest` (created if needed;
     default <editor backups folder>/spudcache_<stamp>/SpudCache). Nothing is deleted.
 
-    Only entries directly inside `folder` (default SPUD_CACHE_DIR) are moved; links and
+    Only entries directly inside `folder` (default: the configured Saved/SpudCache) are moved; links and
     anything that resolves outside it are skipped, and the SpudCache folder itself is kept.
     Moves nothing while the game is running (there is no override). A missing or empty folder
     is not an error. Locked or otherwise unmovable entries stay in place and are listed in
@@ -946,7 +947,7 @@ def move_spud_cache(dest=None, folder=None):
 
     Returns {"folder", "dest", "moved": [names], "failed": [(name, reason)], "skipped": reason
     or None}; "dest" is None when nothing was moved."""
-    folder = os.path.abspath(folder or SPUD_CACHE_DIR)
+    folder = os.path.abspath(folder or os.path.join(paths.game_saved_dir(), "SpudCache"))
     result = {"folder": folder, "dest": None, "moved": [], "failed": [], "skipped": None}
     if not os.path.isdir(folder):
         result["skipped"] = "there is no SpudCache folder"
@@ -1497,7 +1498,7 @@ class WorldFile:
             try:
                 result["spud_cache"] = move_spud_cache(dest, spud_cache_dir)
             except Exception as e:   # the world is already written: report, don't raise
-                result["spud_cache"] = {"folder": spud_cache_dir or SPUD_CACHE_DIR, "dest": None, "moved": [],
+                result["spud_cache"] = {"folder": spud_cache_dir or os.path.join(paths.game_saved_dir(), "SpudCache"), "dest": None, "moved": [],
                                         "failed": [], "skipped": "SpudCache could not be cleared: %s" % e}
         return result
 
@@ -1632,6 +1633,7 @@ def selftest(path):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Dragonwilds world save (SPUD) reader")
+    paths.add_saved_dir_argument(ap)
     ap.add_argument("file")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("info")
@@ -1646,6 +1648,11 @@ def main(argv=None):
     pc.add_argument("--items", action="store_true", help="also list each container's items")
     pc.add_argument("--all", action="store_true", help="include empty containers")
     a = ap.parse_args(argv)
+    with paths.saved_dir_override(a.saved_dir):
+        return _run_command(a)
+
+
+def _run_command(a):
     if a.cmd == "containers":
         from . import containers   # local import: containers imports this module
         return containers.main([a.file, a.substr] + ["--items"] * a.items + ["--all"] * a.all)
