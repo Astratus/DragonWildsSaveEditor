@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Quick test result (one line)
-    url: https://github.com/Astratus/DragonWildsSaveEditor/discussions
-    about: Tried a feature in game? Reply in the pinned testing thread with one line. No form needed.
+    url: https://github.com/Astratus/DragonWildsSaveEditor/discussions/1
+    about: Tried a feature in game? Reply in the testing thread with one line. No form needed.
   - name: Questions and ideas
     url: https://github.com/Astratus/DragonWildsSaveEditor/discussions
     about: Ask a question, share an idea or talk about testing in Discussions.

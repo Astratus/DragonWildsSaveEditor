@@ -16,7 +16,7 @@ The editor's code has a large automated test suite, but **very little of it has 
 
 ## How to report
 
-- **Quick result:** reply in the pinned testing thread in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions) with one line: `Feature / Worked, Partly or Failed / editor version / what you saw`.
+- **Quick result:** reply in the [testing thread](https://github.com/Astratus/DragonWildsSaveEditor/discussions/1) with one line: `Feature / Worked, Partly or Failed / editor version / what you saw`.
 - **More detail, or it went wrong in game:** open an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml).
 - **The editor itself showed an error or crashed:** open a [bug report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=bug_report.yml).
 - **Questions, ideas, "has anyone tried...?":** use [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions).

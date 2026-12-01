@@ -83,7 +83,7 @@ This is a **pre-release**. The code is well tested, but very little has been tri
 
 1. Back up `%LOCALAPPDATA%\RSDragonwilds\Saved`, and pick a feature from the [testing guide](docs/TESTING.md). The easiest start has zero risk: does the **Run summary** on the Character tab match your game?
 2. Try it, then check the result in game.
-3. Tell us, whether it worked or not: reply with one line in the testing thread in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions), or file an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml) for more detail.
+3. Tell us, whether it worked or not: reply with one line in the [testing thread](https://github.com/Astratus/DragonWildsSaveEditor/discussions/1), or file an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml) for more detail.
 
 Everyone whose report confirms a result is credited by GitHub name in [CREDITS.md](CREDITS.md#testers) and the next release notes (say so if you'd rather not be named). Questions and ideas are welcome in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions). Please don't attach save files.
 

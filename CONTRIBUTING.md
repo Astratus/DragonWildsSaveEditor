@@ -25,7 +25,7 @@ Security problems should not go in a public issue; see [SECURITY.md](SECURITY.md
 
 ## Testing in game
 
-Most features have not been tried in the actual game yet, so in-game results are the most useful thing you can send. The [testing guide](docs/TESTING.md) lists what to try and what to check. Report each result, whether it worked or not: one line in the testing thread in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions) is enough, or use an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml) for more detail. Testers whose reports confirm a result are credited in [CREDITS.md](CREDITS.md#testers).
+Most features have not been tried in the actual game yet, so in-game results are the most useful thing you can send. The [testing guide](docs/TESTING.md) lists what to try and what to check. Report each result, whether it worked or not: one line in the [testing thread](https://github.com/Astratus/DragonWildsSaveEditor/discussions/1) is enough, or use an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml) for more detail. Testers whose reports confirm a result are credited in [CREDITS.md](CREDITS.md#testers).
 
 ## Suggesting a feature
 

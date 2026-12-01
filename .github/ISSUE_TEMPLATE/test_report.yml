@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for testing! See the [testing guide](https://github.com/Astratus/DragonWildsSaveEditor/blob/main/docs/TESTING.md) for what to try and what to check in game. Just a quick "it worked"? One line in the testing thread in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions) is enough.
+        Thanks for testing! See the [testing guide](https://github.com/Astratus/DragonWildsSaveEditor/blob/main/docs/TESTING.md) for what to try and what to check in game. Just a quick "it worked"? One line in the [testing thread](https://github.com/Astratus/DragonWildsSaveEditor/discussions/1) is enough.
 
         **Please don't attach save files.** Character saves contain your character name and IDs, and world saves also contain other players' characters. Replace your Windows user name in any paths you paste (`C:\Users\<you>\...`).
 
