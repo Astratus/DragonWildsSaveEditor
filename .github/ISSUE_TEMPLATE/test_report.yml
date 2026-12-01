@@ -1,0 +1,94 @@
+name: In-game test report
+description: You tried an edit and checked it in the game. Worked, partly worked or failed, all reports help.
+title: "[Test] "
+labels: ["test report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! See the [testing guide](https://github.com/Astratus/DragonWildsSaveEditor/blob/main/docs/TESTING.md) for what to try and what to check in game.
+
+        **Please don't attach save files.** Character saves contain your character name and IDs, and world saves also contain other players' characters. Replace your Windows user name in any paths you paste (`C:\Users\<you>\...`).
+
+        If the editor showed an error or your save broke, a [bug report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=bug_report.yml) is the better fit. Restore a backup first: see "Restoring a backup" in the README.
+  - type: dropdown
+    id: feature
+    attributes:
+      label: Feature tested
+      options:
+        - Read-only views (summary, ownership, containers list)
+        - Skills
+        - Inventory edits / Add Items
+        - Unlocks
+        - Map (fog, urns, burrows)
+        - Characters (duplicate, rename, delete, export, import)
+        - Main Quest revert
+        - Side Quests revert
+        - SpudCache clearing
+        - Defeated bosses / progress tags
+        - Lodestones
+        - World settings
+        - Local copy of a server world
+        - Containers (chest edits)
+        - Advanced browser / stations / weather / events
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result in game
+      options:
+        - Worked as expected
+        - Partly worked
+        - Did not work (no visible change)
+        - Did not work (something went wrong)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Editor version
+      description: Shown in the window title or **Help > About**.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: game-version
+    attributes:
+      label: Game version or patch
+      description: If you know it.
+      placeholder: "1.0.2.2"
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: The exact edit, for example which checkpoint, item, setting or value.
+      placeholder: |
+        1. Duplicated my character to test on
+        2. Side Quests tab: reverted A Room with a Garou to "..."
+        3. Saved, started the game and loaded that character
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened in game?
+      description: What you saw, and anything unexpected, even if small.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: Did you clear SpudCache when asked? Was Steam Cloud off? Single-player world or a copy?
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I backed up my saves before testing.
+        - label: The game was fully closed when I saved.
+        - label: I had to restore a backup afterwards.
+        - label: I have not attached any save files or personal information.
+          required: true

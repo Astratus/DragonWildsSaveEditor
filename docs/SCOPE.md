@@ -5,6 +5,24 @@ For the legal and risk notes, see [DISCLAIMER.md](../DISCLAIMER.md).
 
 Target: RuneScape: Dragonwilds build 1.0.2.x, character save `Version` 86.
 
+## Purpose and direction
+
+**Goal:** be the best offline editor for RuneScape: Dragonwilds, in support of the modding community.
+
+- **All saved data is in scope.** Everything the game writes to character profiles and world saves should be readable, and editable wherever an edit can be made safely. An edit ships once its effect is understood well enough to make it safely; until then it stays read-only, experimental or left out, with the reason written down here. The deliberate limits below (for example no forward quest jumps) are limits of what is safe today, not of what the project cares about.
+- **Offline, private and secure.** No network connections, no accounts, no telemetry. Backups before every write, a version guard after game updates, byte-exact round trips, and clean-room code that only reads the game's files. These do not get traded away for features.
+- **Command line and Linux.** Every edit the GUI can make should also be possible from the command line, so people who host their own worlds can automate them: scripted backups, checks, settings changes or migrations, run against world files while the server is stopped. The command line should run on Linux as well as Windows.
+- **Your own files.** Editing worlds you host is in scope; connecting to, joining or changing a live session or server is not, and neither is changing the game's own installed files. Jagex's rules on shared play still apply (see the [disclaimer](../DISCLAIMER.md)).
+
+**Where it stands:**
+
+| Area | Today | Missing |
+|---|---|---|
+| Character saves, command line | `dwsave` covers inventory, items, skills, summary (`--json`), character management and the catalog, with `--dry-run` | Quest reverts, unlocks and map edits |
+| World saves, command line | `python -m dragonwilds_save_editor.spud` is read-only (info, bosses, tags, objects, containers) | Every world edit (settings, containers, lodestones, bosses, tags, local copy, raw values), with JSON output and clear exit codes for scripts |
+| Linux | The library and command line run, and CI tests them on Ubuntu | Game/server running check (Windows only today, so on Linux it never blocks a save), a way to point at any save folder, finding a dedicated server's save location, and a Linux release |
+| GUI | Windows app | Linux GUI is untested |
+
 ## What it edits
 
 **Character save** (`SaveCharacters\<Character>.json`):
@@ -190,6 +208,8 @@ These things are not known. Contributions with evidence are welcome.
 - **Automated tests:** the libraries, the GUI's shared state, the questline engine and the side-quest engine have a unittest suite. The questline and side-quest tests apply every reachable checkpoint the same way. The questline test applies every reachable checkpoint to a copy of a synthetic test save built from real saves, saves it, reloads it and checks that it lands exactly on the checkpoint, with a byte-exact round trip.
 - **Copies:** the edit types were exercised headlessly on copies of real character and world saves (the maintainer's own local worlds). The local copy of a server world was **not**: no real dedicated-server or friend's world was available, so it was only run on local worlds and synthetic test worlds.
 - **In game: limited.** So far there has been little or no testing in the actual game. Treat every feature, and especially quest reverts and all World edits, as unproven in game until this section says otherwise.
+
+Want to help fill this in? See the [testing guide](TESTING.md).
 
 <!-- MAINTAINER: fill in as in-game testing happens. -->
 | Feature | Game build | In-game result | Date |

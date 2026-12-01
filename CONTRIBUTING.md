@@ -23,6 +23,10 @@ If something went wrong with your save, restore a backup first (see the [README]
 
 Security problems should not go in a public issue; see [SECURITY.md](SECURITY.md).
 
+## Testing in game
+
+Most features have not been tried in the actual game yet, so in-game results are the most useful thing you can send. The [testing guide](docs/TESTING.md) lists what to try and what to check. Report each result with an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml), whether it worked or not.
+
 ## Suggesting a feature
 
 Open a [feature request](https://github.com/Astratus/DragonWildsSaveEditor/issues/new/choose). Please read [docs/SCOPE.md](docs/SCOPE.md) first: some things are left out on purpose, such as forward quest jumps, arbitrary quest-step editing, dedicated switch, lever, seal, door and world-event editing (raw values can be changed only in the experimental advanced views, the Advanced browser and Stations / weather / events, with warnings), and anything for multiplayer.

@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Questions and ideas
+    url: https://github.com/Astratus/DragonWildsSaveEditor/discussions
+    about: Ask a question, share an idea or talk about testing in Discussions.
   - name: Restoring a backup
     url: https://github.com/Astratus/DragonWildsSaveEditor#restoring-a-backup
     about: Lost progress or a broken save? Restore a backup first.

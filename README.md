@@ -14,6 +14,12 @@ Edit your inventory, skills and unlocks, or step the main questline back to an e
 ![The editor's Inventory tab](docs/images/main-window.png)
 -->
 
+## Purpose and direction
+
+**The goal: the best offline editor for RuneScape: Dragonwilds, built for the modding community.** Everything the game saves, in character profiles and in world saves, is in scope to read, and in time to edit, wherever an edit can be made safely. Privacy and security come first: the editor stays offline, open source and careful with your files.
+
+It should work wherever modders work: the Windows app for players, and a **command line on Windows and Linux** for people who host their own worlds and want to automate them, for example scripted backups, checks or settings changes on a dedicated server's world files while the server is stopped. Today the command line covers character saves fully but world saves only read-only, and Linux runs the library and command line but is not yet a first-class platform. The [roadmap](docs/SCOPE.md#purpose-and-direction) lists what is still missing.
+
 ## Offline and private
 
 - **No network connections at all:** no downloads, no update checks, no telemetry or analytics, no accounts or sign-in.
@@ -54,6 +60,16 @@ The toolbar has two rows: **Character** (open, save, revert the character save, 
 - **World saves and SpudCache.** The game keeps a working copy of a loaded world in `Saved\SpudCache`, and a stale copy may hide a world edit. When you save a world edit in the game's own save folder and that folder has files, the editor offers to clear it (default No; whether this helps is untested in game), and it offers the same after you restore a world backup. It moves the files into the editor's backups folder rather than deleting them, so this can be undone.
 - **Steam Cloud can undo your edits.** If your changes disappear when you start the game, Steam restored an older cloud copy. In Steam, right-click the game, choose **Properties > General** and turn off **Steam Cloud**, then edit again. You can turn it back on afterwards.
 - **In-game testing is still limited.** Treat quest reverts and all World edits as experimental. The current test status is in [docs/SCOPE.md](docs/SCOPE.md#tested-status).
+
+## Help test the pre-release
+
+This is a **pre-release**: the code is well tested, but the game itself has barely been tried with edited saves. If you play Dragonwilds, you can help:
+
+1. Back up `%LOCALAPPDATA%\RSDragonwilds\Saved`, and pick a feature from the [testing guide](docs/TESTING.md).
+2. Try it, then check the result in game.
+3. File an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml), whether it worked or not.
+
+Questions and ideas go in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions). Please don't attach save files.
 
 ## Download and install
 
@@ -155,6 +171,7 @@ Setup, the command-line tool, the project layout and building the Windows zip ar
 
 ## Documentation
 
+- [docs/TESTING.md](docs/TESTING.md): how to help test the pre-release in game, and how to report
 - [docs/SCOPE.md](docs/SCOPE.md): what the editor does and doesn't do, checkpoint confidence levels, the safety model, known unknowns and tested status
 - [docs/save-format.md](docs/save-format.md): the character save format, plus the parts of world saves the editor edits (container inventories, property types and embedded JSON)
 - [docs/development.md](docs/development.md): developer setup, tests and project layout

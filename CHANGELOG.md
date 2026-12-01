@@ -7,7 +7,11 @@ Every 0.x release is published as a GitHub **pre-release**. In-game testing is l
 
 ## [Unreleased]
 
-**Nothing in this section has been tested in game yet.** Back up your whole `%LOCALAPPDATA%\RSDragonwilds\Saved` folder before you save any edit, and treat every world edit as experimental.
+## [0.2.0] - 2026-11-30
+
+**Pre-release: please help test it.** Nothing in this release has been tested in game yet. Back up your whole `%LOCALAPPDATA%\RSDragonwilds\Saved` folder before you save any edit, and treat every world edit as experimental.
+
+To help, pick a feature from the [testing guide](https://github.com/Astratus/DragonWildsSaveEditor/blob/main/docs/TESTING.md), try it on a backed-up save and file an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml). "It worked" reports are just as useful as failures. Questions and ideas are welcome in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions). Please don't attach save files.
 
 ### Added
 
@@ -21,6 +25,8 @@ Every 0.x release is published as a GitHub **pre-release**. In-game testing is l
 - **Experimental local copy** (World > Ownership): from a copy of a dedicated-server or friend's world you already have, write a **new** local world file owned by your character. The original is never changed, the copy is refused while the world is open read-only, and the editor never connects to, hosts, joins or changes a live session or server. Switching a world between Standard and Custom difficulty is deliberately not offered ([why](docs/SCOPE.md#no-difficulty-mode-switching)).
 - **World > Containers** (experimental): list every chest, crate, loot chest and station with its location, search by name or item, and view its contents. With the experimental toggle on, change stack counts, repair gear, remove items and add catalog items in built storage and loot chests. Ownership and locks are never changed; station inventories are view-only. `python -m dragonwilds_save_editor.spud "MyWorld.sav" containers` lists them from the command line (read-only).
 - **World > Advanced browser** and **World > Stations / weather / events** (experimental): browse every object and property of the world with its type, and see crafting-station, weather and world-event data decoded. With the experimental toggle on, edit raw values and make validated JSON edits of weather and world-event data; quest-related state, ownership fields and the lodestone registry warn and ask twice. Station data stays view-only.
+- **Testing guide** ([docs/TESTING.md](docs/TESTING.md)) and an **in-game test report** issue form, so testers can report what works in game as well as what breaks.
+- A **Purpose and direction** statement (README and SCOPE): all saved data is in scope, the editor stays offline and privacy-first, and the command line is to cover every edit and run on Linux for people who host and automate their own worlds.
 - **Options > Enable experimental world edits:** one app-wide toggle, off at every start, that warns (default No) when you turn it on. It gates the world Settings edits, the Ownership local copy, the Containers edits and the Advanced browser / Stations / weather / events edits. The older boss, progress-tag and lodestone edits are not gated by it; they still confirm each change on their own.
 
 ### Changed
@@ -61,5 +67,6 @@ Every 0.x release is published as a GitHub **pre-release**. In-game testing is l
 - The exe is not code-signed, so Windows SmartScreen and some antivirus products may warn about it. See the release notes for how to verify the download.
 - Steam Cloud can overwrite local edits. Don't save while the game is running.
 
-[Unreleased]: https://github.com/Astratus/DragonWildsSaveEditor/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Astratus/DragonWildsSaveEditor/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Astratus/DragonWildsSaveEditor/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Astratus/DragonWildsSaveEditor/releases/tag/v0.1.0

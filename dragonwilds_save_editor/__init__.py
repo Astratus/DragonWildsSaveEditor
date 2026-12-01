@@ -12,4 +12,4 @@ paths      bundled-resource and per-user folder locations
 gui        the Tkinter desktop app (``python -m dragonwilds_save_editor``)
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
