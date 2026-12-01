@@ -9,9 +9,9 @@ RuneScape, RuneScape: Dragonwilds and Dragonwilds are trademarks of Jagex Ltd. A
 
 Please don't contact Jagex support about problems caused by this tool. Open an issue on this project instead.
 
-## Single-player use only
+## Your own saves, no cheating in shared play
 
-The tool is meant for **your own characters and worlds, in single-player play.**
+The tool is meant for **your own characters and worlds**: single-player saves, and the world files of a server you host yourself, edited offline while the server is stopped.
 
 Jagex's [RuneScape: Dragonwilds Community Modding Guidelines](https://legal.jagex.com/docs/policies/runescape-dragonwilds-community-modding-guidelines) say:
 
@@ -23,8 +23,9 @@ and
 
 The guidelines also say Jagex "may take action at our discretion against mods we deem harmful, disruptive or otherwise inappropriate."
 
-So don't use edited characters to gain an advantage in multiplayer or any other shared game, and don't edit other people's saves without their permission.
-This project has no multiplayer features and won't add any. You are responsible for following Jagex's rules and terms. They can change at any time, so check the page above yourself.
+So don't use edited characters or worlds to gain an advantage in multiplayer or any other shared game, and don't edit other people's saves without their permission. If you host a world that others play on, edit it only in ways the people playing there agree to, such as backups, settings or fixing a broken save.
+
+The editor only works on files. It never connects to, hosts, joins or changes a live session or server, and it has no online multiplayer features. You are responsible for following Jagex's rules and terms. They can change at any time, so check the page above yourself.
 
 ## Use at your own risk, no warranty
 

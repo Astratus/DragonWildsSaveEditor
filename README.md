@@ -4,11 +4,11 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Network: none](https://img.shields.io/badge/network-none-brightgreen.svg)](#offline-and-private)
 
-A free, unofficial Windows save editor for **RuneScape: Dragonwilds**, for single-player use. **100% offline:** it makes no network connections at all, and needs no account or online service.
+A free, unofficial Windows save editor for **RuneScape: Dragonwilds**, for your own characters and worlds. **100% offline:** it makes no network connections at all, and needs no account or online service.
 
 Edit your inventory, skills and unlocks, or step the main questline back to an earlier checkpoint to replay a fight. The editor backs up your saves before every write and refuses to save while the game is running.
 
-> **Unofficial.** Not affiliated with or endorsed by Jagex. Single-player only. Use at your own risk, and read the [disclaimer](DISCLAIMER.md) first.
+> **Unofficial.** Not affiliated with or endorsed by Jagex. For your own saves only, and no cheating in multiplayer or other shared play. Use at your own risk, and read the [disclaimer](DISCLAIMER.md) first.
 
 <!-- TODO: add a real screenshot at docs/images/main-window.png, then uncomment:
 ![The editor's Inventory tab](docs/images/main-window.png)
@@ -151,7 +151,7 @@ No, by design. You can only revert to verified checkpoints, so the game plays ev
 No. It makes no network connections at all, including **Help > Update item catalog**, which reads your installed game. See [Offline and private](#offline-and-private).
 
 **Does it work in multiplayer or on other people's worlds?**
-It isn't meant for that and has no multiplayer features. It never connects to, hosts, joins or changes a live session or server. One experimental option works on files only: from a copy of a world you already have (from a dedicated server or a friend's game), it writes a new local world file owned by your character (see [docs/SCOPE.md](docs/SCOPE.md#what-it-edits)).
+It has no online multiplayer features: it never connects to, hosts, joins or changes a live session or server. Don't use it to cheat in shared play. If you host a world yourself, you can edit its files while the server is stopped, as long as the people playing there agree. One experimental option works on files only: from a copy of a world you already have (from a dedicated server or a friend's game), it writes a new local world file owned by your character (see [docs/SCOPE.md](docs/SCOPE.md#what-it-edits)).
 
 **My edits vanished when I started the game.**
 That is almost always Steam Cloud. See [Safety first](#safety-first).
@@ -182,7 +182,7 @@ Setup, the command-line tool, the project layout and building the Windows zip ar
 
 ## How this was made
 
-This editor was built with an AI coding assistant (Claude). The AI wrote most of the code; the maintainer directed it, set the safety rules and tested everything on their own saves in game. The code and tests are all public, so you can check the work yourself.
+This editor was built with an AI coding assistant (Claude). The AI wrote most of the code; the maintainer directed it, set the safety rules and reviewed the results. Every edit has automated tests and was tried on copies of the maintainer's own saves, but in-game testing is still limited; that is what the [pre-release testing](#help-test-the-pre-release) is for. The code and tests are all public, so you can check the work yourself.
 
 The maintainer sees AI like powerful magic: it can cost people jobs or open security holes, but the harm comes from greed, not the tool. That is why this editor is free, offline and open source.
 

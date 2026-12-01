@@ -10,7 +10,7 @@ The editor's code has a large automated test suite, but **very little of it has 
 2. **Close the game completely**, including the launcher.
 3. **Turn off Steam Cloud while you test** (in Steam, right-click the game, **Properties > General**). Otherwise Steam may restore an older copy and it will look like the edit did nothing.
 4. **Test on a throwaway copy when you can.** **Characters... > Duplicate** makes a copy of a character, and you can copy a world `.sav` in Explorer. A spare world is the safest place for world edits.
-5. **Use single-player.** The editor is not meant for multiplayer or dedicated servers.
+5. **Test on your own saves.** Single-player is easiest. A world from a server you host is fine too, edited while the server is stopped, but leave live sessions and other people's worlds alone.
 
 ## How to report
 
