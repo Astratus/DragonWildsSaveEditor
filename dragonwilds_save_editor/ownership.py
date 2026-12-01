@@ -22,6 +22,7 @@ memory and writes a NEW .sav through WorldFile.save_as() (verified, exclusive cr
 
 from __future__ import annotations
 
+import ntpath
 import os
 import re
 import struct
@@ -370,7 +371,8 @@ def suggest_player_ids(worlds):
 
 def slot_name_for(path):
     """World slot name for a .sav path: the file name without .sav."""
-    base = os.path.basename(path)
+    # ntpath splits on both "\\" and "/", so a Windows path gives the same name on Linux.
+    base = ntpath.basename(path)
     return base[:-4] if base.lower().endswith(".sav") else base
 
 

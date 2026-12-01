@@ -78,7 +78,8 @@ def parse_library_folders(text):
     for key, value in re.findall(r'"([^"]+)"\s+"([^"]*)"', text):
         if key == "path" or key.isdigit():
             v = value.replace("\\\\", "\\")
-            if os.path.isabs(v) or re.match(r"^[A-Za-z]:", v):
+            # Drive-letter and UNC paths count on every OS (a Windows libraryfolders.vdf read on Linux).
+            if os.path.isabs(v) or re.match(r"^([A-Za-z]:|\\\\)", v):
                 out.append(v)
     return out
 
