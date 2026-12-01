@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please check [docs/SCOPE.md](https://github.com/Astratus/DragonWildsSaveEditor/blob/main/docs/SCOPE.md) first. Some things are out of scope on purpose: forward quest jumps, arbitrary quest-step editing, world switches and events, and anything for multiplayer.
+        Please check [docs/SCOPE.md](https://github.com/Astratus/DragonWildsSaveEditor/blob/main/docs/SCOPE.md) first. Some things are out of scope on purpose: forward quest jumps, arbitrary quest-step editing, world switches and events, changing the game's installed files, and anything that connects to a live game or server or helps cheat in shared play.
   - type: textarea
     id: problem
     attributes:

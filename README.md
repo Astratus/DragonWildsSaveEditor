@@ -4,32 +4,38 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Network: none](https://img.shields.io/badge/network-none-brightgreen.svg)](#offline-and-private)
 
-A free, unofficial Windows save editor for **RuneScape: Dragonwilds**, for your own characters and worlds. **100% offline:** it makes no network connections at all, and needs no account or online service.
+A free, unofficial save editor for **RuneScape: Dragonwilds**, for your own characters and worlds. **100% offline:** it makes no network connections at all, and needs no account or online service.
 
-Edit your inventory, skills and unlocks, or step the main questline back to an earlier checkpoint to replay a fight. The editor backs up your saves before every write and refuses to save while the game is running.
+Edit your inventory, skills and unlocks, or step a quest back to an earlier checkpoint to replay it. The editor backs up your saves before every write and refuses to save while the game is running.
 
 > **Unofficial.** Not affiliated with or endorsed by Jagex. For your own saves only, and no cheating in multiplayer or other shared play. Use at your own risk, and read the [disclaimer](DISCLAIMER.md) first.
 
-<!-- TODO: add a real screenshot at docs/images/main-window.png, then uncomment:
+<!-- TODO: add a real screenshot at docs/images/main-window.png (taken with a throwaway character:
+the title bar shows the open file's name), then uncomment:
 ![The editor's Inventory tab](docs/images/main-window.png)
 -->
 
-## Purpose and direction
+## Quick start in 60 seconds
 
-**The goal: the best offline editor for RuneScape: Dragonwilds, built for the modding community.** Everything the game saves, in character profiles and in world saves, is in scope to read, and in time to edit, wherever an edit can be made safely. Privacy and security come first: the editor stays offline, open source and careful with your files.
+1. **Download** `DragonwildsSaveEditor-<version>-win64.zip` from [Releases](https://github.com/Astratus/DragonWildsSaveEditor/releases), extract it and run `DragonwildsSaveEditor.exe`. Nothing to install.
+2. **Close the game** and **copy** `%LOCALAPPDATA%\RSDragonwilds\Saved` somewhere safe.
+3. **Edit, then Save** (Ctrl+S). The editor makes a backup first, and you can [restore it](#restoring-a-backup) at any time.
 
-It should work wherever modders work: the Windows app for players, and a **command line on Windows and Linux** for people who host their own worlds and want to automate them, for example scripted backups, checks or settings changes on a dedicated server's world files while the server is stopped. Today the command line covers character saves fully but world saves only read-only, and Linux runs the library and command line but is not yet a first-class platform. The [roadmap](docs/SCOPE.md#purpose-and-direction) lists what is still missing.
-
-## Offline and private
-
-- **No network connections at all:** no downloads, no update checks, no telemetry or analytics, no accounts or sign-in.
-- **Works fully offline**, from the first start. Everything stays on your PC.
-- **The item catalog is bundled**, and you can rebuild it from your own installed copy of the game (**Help > Update item catalog**), which is only read, never changed.
-- **Your saves are only read and written locally**, with a backup before every write.
-
-The editor's code imports no networking module, and a unit test checks that. The only links are the two buttons in **Help > About** ("Full credits", "Project page"): they open your web browser, and only when you click them. Details in [SECURITY.md](SECURITY.md).
+More detail in [Download and install](#download-and-install) and [Using the editor](#using-the-editor).
 
 ## Features
+
+- **Character:** skills (XP or level 1-99), inventory (counts, repairs, removing items), adding any of 1,600+ items, unlocks, and a read-only run summary.
+- **Quests:** revert the main questline or two side quests to an earlier, verified checkpoint to replay them.
+- **Map:** show or hide map regions, and edit found Sanguine Urns and kebbit burrows.
+- **Characters:** duplicate, rename, delete (to backups), export and import whole characters.
+- **Backups:** every write is backed up, and the Backups tab restores with one click.
+- **Worlds** *(experimental)*: defeated bosses, lodestones, world settings, chests and containers, ownership, a local copy of a server world, and an advanced browser for everything else in the world.
+
+**World edits are experimental:** none have been tested in game yet. Most need **Options > Enable experimental world edits**, which is off every time the app starts.
+
+<details>
+<summary><b>Every tab in detail</b></summary>
 
 | Tab | What it does |
 |---|---|
@@ -51,6 +57,8 @@ The editor's code imports no networking module, and a unit test checks that. The
 
 The toolbar has two rows: **Character** (open, save, revert the character save, and manage your characters) and **World** (pick the world save that the World tab and world backups use, and save or revert it). Character and world saves are saved separately.
 
+</details>
+
 ## Safety first
 
 - **Close the game completely** before you edit, including any launcher or background process. The game keeps your save in memory and will overwrite your changes. The editor refuses to save while it detects the game, but don't rely on that alone.
@@ -63,29 +71,50 @@ The toolbar has two rows: **Character** (open, save, revert the character save, 
 
 ## Help test the pre-release
 
-This is a **pre-release**: the code is well tested, but the game itself has barely been tried with edited saves. If you play Dragonwilds, you can help:
+This is a **pre-release**. The code is well tested, but very little has been tried in the actual game yet. If you play Dragonwilds, you can help, and 10 minutes is enough:
 
-1. Back up `%LOCALAPPDATA%\RSDragonwilds\Saved`, and pick a feature from the [testing guide](docs/TESTING.md).
+1. Back up `%LOCALAPPDATA%\RSDragonwilds\Saved`, and pick a feature from the [testing guide](docs/TESTING.md). The easiest start has zero risk: does the **Run summary** on the Character tab match your game?
 2. Try it, then check the result in game.
-3. File an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml), whether it worked or not.
+3. Tell us, whether it worked or not: reply with one line in the testing thread in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions), or file an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml) for more detail.
 
-Questions and ideas go in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions). Please don't attach save files.
+Everyone whose report confirms a result is credited by GitHub name in [CREDITS.md](CREDITS.md#testers) and the next release notes (say so if you'd rather not be named). Questions and ideas are welcome in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions). Please don't attach save files.
+
+## Purpose and direction
+
+**The goal: the best offline editor for RuneScape: Dragonwilds, built for the modding community.** Everything the game saves, in character profiles and in world saves, is in scope to read, and in time to edit, wherever an edit can be made safely. Privacy and security come first: the editor stays offline, open source and careful with your files.
+
+It should work wherever modders work. Players use the Windows app. People who host their own worlds will get a command line for Windows and Linux, to script backups, checks or settings changes while the server is stopped. Today the command line edits character saves but only reads world saves, and Linux support is partial (see [For server hosts](#for-server-hosts-and-scripting)). The [roadmap](docs/SCOPE.md#purpose-and-direction) lists what is still missing.
+
+## Offline and private
+
+- **No network connections at all:** no downloads, no update checks, no telemetry or analytics, no accounts or sign-in.
+- **Works fully offline**, from the first start. Everything stays on your PC.
+- **The item catalog is bundled**, and you can rebuild it from your own installed copy of the game (**Help > Update item catalog**), which is only read, never changed.
+- **Your saves are only read and written locally**, with a backup before every write.
+
+The editor's code imports no networking module, and a unit test checks that. The only links are the two buttons in **Help > About** ("Full credits", "Project page"): they open your web browser, and only when you click them. Details in [SECURITY.md](SECURITY.md).
 
 ## Download and install
 
-1. Download `DragonwildsSaveEditor-<version>-win64.zip` from the [latest release](https://github.com/Astratus/DragonWildsSaveEditor/releases/latest).
+1. Download `DragonwildsSaveEditor-<version>-win64.zip` from the [Releases page](https://github.com/Astratus/DragonWildsSaveEditor/releases) (pre-releases are listed there too).
 2. Extract the whole zip to a folder of your choice. Keep the `DragonwildsSaveEditor` folder together: the exe needs the `_internal` folder next to it.
 3. Run `DragonwildsSaveEditor.exe`. Nothing is installed, and you don't need Python.
 
-The exe is not code-signed, so Windows SmartScreen may say "Windows protected your PC". Choose **More info > Run anyway**, but only for a file you downloaded from this project's Releases page. To check the download, compare its hash with `SHA256SUMS.txt` on the release page:
+The exe is not code-signed (a certificate costs money, and this is a free hobby project), so Windows SmartScreen may say "Windows protected your PC" for a new download. Choose **More info > Run anyway**, but only for a file you downloaded from this project's Releases page. To check the download, compare its hash with the one in the release notes or `SHA256SUMS.txt`:
 
 ```powershell
 Get-FileHash .\DragonwildsSaveEditor-<version>-win64.zip
 ```
 
+From 0.2.0 on, you can also check with the [GitHub CLI](https://cli.github.com/) that the zip was built by this repository's release workflow:
+
+```powershell
+gh attestation verify .\DragonwildsSaveEditor-<version>-win64.zip --repo Astratus/DragonWildsSaveEditor
+```
+
 Prefer not to run an unsigned exe? You can [run it from source](#building-from-source) instead.
 
-## Quick start
+## Using the editor
 
 1. Close the game and back up your `Saved` folder (see [Safety first](#safety-first)).
 2. Open the editor. It loads your most recent character and newest world automatically. Use **Open...** to pick another one. Everything it needs is included: there is no first-run download.
@@ -130,6 +159,22 @@ Every change refuses while the game is running and first snapshots all character
 - **Full snapshots**, made before every Main Quest, Side Quests or World save and every change in **Characters...**, are in `%LOCALAPPDATA%\DragonwildsSaveEditor\backups\`. Each `pre-quest_<date>`, `pre-world-edit_<date>` or `pre-<action>_<date>` folder holds a `SaveCharacters` and a `SaveGames` folder. Copy both back into `%LOCALAPPDATA%\RSDragonwilds\Saved\`, replacing the existing files. A `SpudCache` folder in a `pre-world-edit_<date>` snapshot holds the game cache files the editor moved aside; copy it back too if you want the cache as it was.
 - Files ending in `.backup` or `.verbackup` are the game's own rotating copies. The editor never deletes them, but they are not a reliable backup.
 
+## For server hosts and scripting
+
+The command line uses only the Python standard library and runs on Windows and Linux. Stop the server (or close the game) before you write to its files, and keep your own copy of the save folder. On Linux the editor can't yet tell whether a server is running, so it won't stop you.
+
+```sh
+python3 -m venv ~/dwsave
+~/dwsave/bin/pip install git+https://github.com/Astratus/DragonWildsSaveEditor.git
+
+~/dwsave/bin/dwsave "MyCharacter#1.json" summary --json                    # read-only run summary
+~/dwsave/bin/dwsave chars list --dir /path/to/SaveCharacters                # list characters
+~/dwsave/bin/python -m dragonwilds_save_editor.spud MyWorld.sav info        # world, read-only
+~/dwsave/bin/python -m dragonwilds_save_editor.spud MyWorld.sav containers  # chests, read-only
+```
+
+Character edits take `--dry-run` to preview. World saves are read-only from the command line for now; world edits, a server-running check on Linux and a Linux release are on the [roadmap](docs/SCOPE.md#purpose-and-direction). All commands are in [docs/development.md](docs/development.md).
+
 ## FAQ
 
 **Is this cheating? Can I get banned?**
@@ -152,6 +197,15 @@ No. It makes no network connections at all, including **Help > Update item catal
 
 **Does it work in multiplayer or on other people's worlds?**
 It has no online multiplayer features: it never connects to, hosts, joins or changes a live session or server. Don't use it to cheat in shared play. If you host a world yourself, you can edit its files while the server is stopped, as long as the people playing there agree. One experimental option works on files only: from a copy of a world you already have (from a dedicated server or a friend's game), it writes a new local world file owned by your character (see [docs/SCOPE.md](docs/SCOPE.md#what-it-edits)).
+
+**My antivirus flagged the exe.**
+The editor is packaged with PyInstaller, and some antivirus products flag new, unsigned PyInstaller programs they haven't seen before. Check the download's SHA256 against the release notes, or [run it from source](#building-from-source). If you're sure the file came from this project's Releases page, you can report the false positive to your antivirus vendor.
+
+**The game updated. Is it still safe?**
+If a save's version, or your installed game, is newer than the editor was made for, it opens saves read-only behind a red banner. Waiting for an editor update is safest. See [Safety first](#safety-first).
+
+**Does it work on Steam Deck or Linux, or with other stores?**
+The app is made for the Steam version on Windows. The command line runs on Linux (see [For server hosts](#for-server-hosts-and-scripting)); the app on Linux or under Proton is untested. The editor looks for saves in `%LOCALAPPDATA%\RSDragonwilds\Saved`; if your copy of the game keeps them elsewhere, use **Open...** to pick the file.
 
 **My edits vanished when I started the game.**
 That is almost always Steam Cloud. See [Safety first](#safety-first).

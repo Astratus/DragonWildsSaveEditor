@@ -2,7 +2,9 @@
 
 The editor's code has a large automated test suite, but **very little of it has been tried in the actual game**. That is the gap testers can fill: does the game load the edited save, and does the edit do what it should?
 
-"It worked" reports are just as valuable as bug reports. Every confirmed result goes into the [Tested status](SCOPE.md#tested-status) table, and features move out of "experimental" once they have enough reports.
+"It worked" reports are just as valuable as bug reports. Every confirmed result goes into the [Tested status](SCOPE.md#tested-status) table, and features move out of "experimental" once they have enough reports. **Everyone whose report confirms a result is credited by GitHub name** in [CREDITS.md](../CREDITS.md#testers) and the next release notes (say so if you'd rather not be named).
+
+**Only have 10 minutes?** Open the editor and compare the **Run summary** on the Character tab with your game. It changes nothing, and "it matches" is a useful report.
 
 ## Before you start
 
@@ -14,13 +16,14 @@ The editor's code has a large automated test suite, but **very little of it has 
 
 ## How to report
 
-- **A test result (worked, partly worked or failed):** open an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml).
-- **Something broke or the editor showed an error:** open a [bug report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=bug_report.yml).
+- **Quick result:** reply in the pinned testing thread in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions) with one line: `Feature / Worked, Partly or Failed / editor version / what you saw`.
+- **More detail, or it went wrong in game:** open an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml).
+- **The editor itself showed an error or crashed:** open a [bug report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=bug_report.yml).
 - **Questions, ideas, "has anyone tried...?":** use [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions).
 
 **Please don't attach save files.** Character saves contain your character name and IDs, and world saves also contain other players' characters. Describe what you did instead; a maintainer will ask if a small excerpt is needed.
 
-Include the editor version (**Help > About**) and the game build if you know it.
+The editor version is shown in **Help > About Dragonwilds Save Editor**. Add the game build if you know it.
 
 ## What to test
 
@@ -30,7 +33,7 @@ Ordered from safest to riskiest. Each item says what to check once you start the
 
 These never change a file. Report anything that looks wrong or crashes.
 
-- **Character tab summary** and **Copy summary as text**: do the playtime, skills, quest position and map progress match the game?
+- **Run summary** (Character tab) and **Copy summary as text**: do the playtime, skills, quest position and map progress match the game?
 - **World > Ownership**: does it name the right owner and chest owners?
 - **World > Containers**: do the listed chests and their contents match what you see in game?
 - **Read-only banner after a game update**: if the game updates, does the editor open saves read-only with the red banner?
@@ -51,16 +54,16 @@ These never change a file. Report anything that looks wrong or crashes.
 
 ### 4. World edits (experimental)
 
-Most of these need **Options > Enable experimental world edits**. Use a spare world if you can.
+Use a spare world if you can. **World > Settings**, the **Make a local copy...** button in Ownership, **Containers** edits and the **Advanced browser / Stations / weather / events** edits need **Options > Enable experimental world edits**, which is off every time the app starts. Defeated bosses, progress tags and lodestones don't need it; they ask you to confirm each change instead.
 
-- **SpudCache**: when **Save world** offers to clear `SpudCache`, try both Yes and No and say whether the edit showed up in game.
+- **SpudCache** (the game's temporary copy of a loaded world): when **Save world** asks whether to clear it, try Yes on one test and No on another, and say whether your edit showed up in game.
 - **Defeated bosses / progress tags**: remove a defeated boss. *In game:* does it respawn?
 - **Lodestones**: activate or remove one of the four fixed lodestones. *In game:* is it usable (or gone) for fast travel?
 - **World > Settings**: rename the world, change the password, crossplay or time of day, or a custom difficulty value. *In game:* which of these changes show up? Does the world still appear in the list under its new name?
-- **World > Ownership > local copy**: if you have a copy of a dedicated-server or friend's world, make a local copy. *In game:* does it load as your own world, with your buildings and chests?
+- **Local copy** (the **Make a local copy...** button in World > Ownership): if you host a dedicated server or have a copy of a friend's world, make a local copy. *In game:* does it load as your own world, with your buildings and chests? **This one has never been tried on a real server world, so reports are especially welcome.**
 - **World > Containers**: change, add or remove items in a chest you built, and in a loot chest. *In game:* are the changes there? Does a loot chest keep the added items after it respawns?
 - **Advanced browser / Stations / weather / events**: if you are comfortable with raw values, change a weather or world-event value. *In game:* what happened?
 
 ## Open questions
 
-The [known unknowns](SCOPE.md#known-unknowns) in SCOPE.md list what nobody has confirmed yet, such as which copy of the world settings the game reads, or what the difficulty mode codes mean. If you have evidence for any of them, a Discussion or a test report is very welcome.
+The [known unknowns](SCOPE.md#known-unknowns) in SCOPE.md list what nobody has confirmed yet, such as which copy of the world settings the game reads, or what the difficulty mode codes mean. If you have evidence for any of them, a Discussion or a test report is very welcome; confirmed answers are folded into SCOPE.md with credit.

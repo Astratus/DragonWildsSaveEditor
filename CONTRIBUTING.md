@@ -8,7 +8,7 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 Open a [bug report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new/choose) and include:
 
-- the editor version (window title or About box) and how you run it (release zip or source);
+- the editor version (**Help > About Dragonwilds Save Editor**) and how you run it (release zip or source);
 - the game version or patch, if you know it;
 - what you did, what you expected and what happened;
 - the error message or the startup log from `%LOCALAPPDATA%\DragonwildsSaveEditor\logs\`, if there is one.
@@ -25,11 +25,11 @@ Security problems should not go in a public issue; see [SECURITY.md](SECURITY.md
 
 ## Testing in game
 
-Most features have not been tried in the actual game yet, so in-game results are the most useful thing you can send. The [testing guide](docs/TESTING.md) lists what to try and what to check. Report each result with an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml), whether it worked or not.
+Most features have not been tried in the actual game yet, so in-game results are the most useful thing you can send. The [testing guide](docs/TESTING.md) lists what to try and what to check. Report each result, whether it worked or not: one line in the testing thread in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions) is enough, or use an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml) for more detail. Testers whose reports confirm a result are credited in [CREDITS.md](CREDITS.md#testers).
 
 ## Suggesting a feature
 
-Open a [feature request](https://github.com/Astratus/DragonWildsSaveEditor/issues/new/choose). Please read [docs/SCOPE.md](docs/SCOPE.md) first: some things are left out on purpose, such as forward quest jumps, arbitrary quest-step editing, dedicated switch, lever, seal, door and world-event editing (raw values can be changed only in the experimental advanced views, the Advanced browser and Stations / weather / events, with warnings), and anything for multiplayer.
+Open a [feature request](https://github.com/Astratus/DragonWildsSaveEditor/issues/new/choose). Please read [docs/SCOPE.md](docs/SCOPE.md) first: some things are left out on purpose, such as forward quest jumps, arbitrary quest-step editing, dedicated switch, lever, seal, door and world-event editing (raw values can be changed only in the experimental advanced views, the Advanced browser and Stations / weather / events, with warnings), and anything that connects to a live game or server, or helps cheat in shared play.
 
 ## Pull requests
 

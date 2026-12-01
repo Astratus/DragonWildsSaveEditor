@@ -7,7 +7,9 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write   # create the release and upload assets
+  contents: write       # create the release and upload assets
+  id-token: write       # build provenance attestation (signed by GitHub, see SECURITY.md)
+  attestations: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -40,6 +42,32 @@ jobs:
         name: Test and build
         shell: pwsh
         run: ./packaging/build.ps1 -Python "${{ steps.py.outputs.python-path }}"
+
+      # Signed build provenance: anyone can check that the zip was built by this workflow
+      # from this repository with `gh attestation verify <zip> --repo Astratus/DragonWildsSaveEditor`.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/DragonwildsSaveEditor-${{ steps.build.outputs.version }}-win64.zip
+
+      - name: Add checksum and verification steps to the release notes
+        shell: pwsh
+        run: |
+          $sums = (Get-Content dist/SHA256SUMS.txt -Raw).Trim()
+          $extra = @(
+            "",
+            "### Verify your download",
+            "",
+            "SHA256:",
+            "",
+            '```',
+            $sums,
+            '```',
+            "",
+            'In PowerShell: `Get-FileHash .\DragonwildsSaveEditor-*-win64.zip`. With the GitHub CLI you can also check that the zip was built by this repository''s release workflow: `gh attestation verify <zip> --repo Astratus/DragonWildsSaveEditor`.'
+          )
+          Add-Content release_notes.md ($extra -join "`n")
+          Get-Content release_notes.md
 
       - id: kind
         name: Decide pre-release

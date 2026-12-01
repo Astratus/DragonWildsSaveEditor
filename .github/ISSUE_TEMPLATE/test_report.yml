@@ -1,22 +1,23 @@
 name: In-game test report
 description: You tried an edit and checked it in the game. Worked, partly worked or failed, all reports help.
-title: "[Test] "
+title: "[Test] <feature>: <worked / partly / failed>"
 labels: ["test report"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for testing! See the [testing guide](https://github.com/Astratus/DragonWildsSaveEditor/blob/main/docs/TESTING.md) for what to try and what to check in game.
+        Thanks for testing! See the [testing guide](https://github.com/Astratus/DragonWildsSaveEditor/blob/main/docs/TESTING.md) for what to try and what to check in game. Just a quick "it worked"? One line in the testing thread in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions) is enough.
 
         **Please don't attach save files.** Character saves contain your character name and IDs, and world saves also contain other players' characters. Replace your Windows user name in any paths you paste (`C:\Users\<you>\...`).
 
-        If the editor showed an error or your save broke, a [bug report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=bug_report.yml) is the better fit. Restore a backup first: see "Restoring a backup" in the README.
+        Testers whose reports confirm a result are credited by GitHub name in CREDITS.md and the release notes. Say so below if you'd rather not be named.
   - type: dropdown
     id: feature
     attributes:
       label: Feature tested
+      description: Tested several? One report each is easiest to track, or pick Other and list them.
       options:
-        - Read-only views (summary, ownership, containers list)
+        - Read-only views (run summary, ownership, containers list)
         - Skills
         - Inventory edits / Add Items
         - Unlocks
@@ -41,15 +42,26 @@ body:
       options:
         - Worked as expected
         - Partly worked
-        - Did not work (no visible change)
-        - Did not work (something went wrong)
+        - No visible change
+        - Something went wrong in game
+        - The game wouldn't load the save, or crashed
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you change, and what did you see in game?
+      description: The exact edit (which checkpoint, item, setting or value), and what happened when you loaded it, even small surprises.
+      placeholder: |
+        Reverted A Room with a Garou to "...". In game the quest showed as ... and I could ...
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Editor version
-      description: Shown in the window title or **Help > About**.
+      description: Shown in **Help > About Dragonwilds Save Editor**.
       placeholder: "0.2.0"
     validations:
       required: true
@@ -57,38 +69,32 @@ body:
     id: game-version
     attributes:
       label: Game version or patch
-      description: If you know it.
+      description: If you know it (for example from the game's main menu or Steam). Leave it blank if not.
       placeholder: "1.0.2.2"
-  - type: textarea
-    id: steps
+  - type: dropdown
+    id: world
     attributes:
-      label: What did you do?
-      description: The exact edit, for example which checkpoint, item, setting or value.
-      placeholder: |
-        1. Duplicated my character to test on
-        2. Side Quests tab: reverted A Room with a Garou to "..."
-        3. Saved, started the game and loaded that character
-    validations:
-      required: true
-  - type: textarea
-    id: observed
+      label: Which save?
+      options:
+        - My own single-player save
+        - A spare copy
+        - A world from a server I host
+        - Not applicable (character only)
+  - type: dropdown
+    id: restored
     attributes:
-      label: What happened in game?
-      description: What you saw, and anything unexpected, even if small.
-    validations:
-      required: true
-  - type: textarea
-    id: notes
-    attributes:
-      label: Anything else?
-      description: Did you clear SpudCache when asked? Was Steam Cloud off? Single-player world or a copy?
+      label: Did you need to restore a backup afterwards?
+      options:
+        - "No"
+        - "Yes"
   - type: checkboxes
     id: checks
     attributes:
       label: Checks
       options:
-        - label: I backed up my saves before testing.
-        - label: The game was fully closed when I saved.
-        - label: I had to restore a backup afterwards.
+        - label: I backed up my saves and closed the game before saving.
+        - label: Steam Cloud was off while I tested.
+        - label: If asked about SpudCache when saving a world, I chose Yes (leave unticked if No or not asked).
+        - label: I'd rather not be credited by name.
         - label: I have not attached any save files or personal information.
           required: true

@@ -14,7 +14,7 @@ body:
     id: version
     attributes:
       label: Editor version
-      description: Shown in the window title or the About box.
+      description: Shown in **Help > About Dragonwilds Save Editor**.
       placeholder: "0.2.0"
     validations:
       required: true

@@ -9,9 +9,9 @@ Every 0.x release is published as a GitHub **pre-release**. In-game testing is l
 
 ## [0.2.0] - 2026-11-30
 
-**Pre-release: please help test it.** Nothing in this release has been tested in game yet. Back up your whole `%LOCALAPPDATA%\RSDragonwilds\Saved` folder before you save any edit, and treat every world edit as experimental.
+**Pre-release: please help test it.** Very little in this release has been tested in the actual game yet. Back up your whole `%LOCALAPPDATA%\RSDragonwilds\Saved` folder before you save any edit, and treat every world edit as experimental.
 
-To help, pick a feature from the [testing guide](https://github.com/Astratus/DragonWildsSaveEditor/blob/main/docs/TESTING.md), try it on a backed-up save and file an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml). "It worked" reports are just as useful as failures. Questions and ideas are welcome in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions). Please don't attach save files.
+To help, pick a feature from the [testing guide](https://github.com/Astratus/DragonWildsSaveEditor/blob/main/docs/TESTING.md), try it on a backed-up save, and tell us how it went: one line in the testing thread in Discussions, or an [in-game test report](https://github.com/Astratus/DragonWildsSaveEditor/issues/new?template=test_report.yml). "It worked" reports are just as useful as failures, and testers who confirm a result are credited in CREDITS.md and the next release notes. Questions and ideas are welcome in [Discussions](https://github.com/Astratus/DragonWildsSaveEditor/discussions). Please don't attach save files.
 
 ### Added
 
@@ -26,7 +26,9 @@ To help, pick a feature from the [testing guide](https://github.com/Astratus/Dra
 - **World > Containers** (experimental): list every chest, crate, loot chest and station with its location, search by name or item, and view its contents. With the experimental toggle on, change stack counts, repair gear, remove items and add catalog items in built storage and loot chests. Ownership and locks are never changed; station inventories are view-only. `python -m dragonwilds_save_editor.spud "MyWorld.sav" containers` lists them from the command line (read-only).
 - **World > Advanced browser** and **World > Stations / weather / events** (experimental): browse every object and property of the world with its type, and see crafting-station, weather and world-event data decoded. With the experimental toggle on, edit raw values and make validated JSON edits of weather and world-event data; quest-related state, ownership fields and the lodestone registry warn and ask twice. Station data stays view-only.
 - **Testing guide** ([docs/TESTING.md](docs/TESTING.md)) and an **in-game test report** issue form, so testers can report what works in game as well as what breaks.
-- A **Purpose and direction** statement (README and SCOPE): all saved data is in scope, the editor stays offline and privacy-first, and the command line is to cover every edit and run on Linux for people who host and automate their own worlds.
+- README: a 60-second quick start, a short feature list (the full tab table is folded away), a section for server hosts and scripting, and FAQ entries on antivirus warnings, game updates and Linux.
+- Release builds carry a signed **build provenance attestation**, and the release notes include the zip's SHA256 (see [Download and install](README.md#download-and-install)).
+- A **Purpose and direction** statement (README and SCOPE): all saved data is in scope, the editor stays offline and privacy-first, and the command line should eventually cover every edit and run on Linux, for people who host and automate their own worlds.
 - **Options > Enable experimental world edits:** one app-wide toggle, off at every start, that warns (default No) when you turn it on. It gates the world Settings edits, the Ownership local copy, the Containers edits and the Advanced browser / Stations / weather / events edits. The older boss, progress-tag and lodestone edits are not gated by it; they still confirm each change on their own.
 
 ### Changed

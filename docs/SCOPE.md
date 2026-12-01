@@ -22,6 +22,7 @@ Target: RuneScape: Dragonwilds build 1.0.2.x, character save `Version` 86.
 | World saves, command line | `python -m dragonwilds_save_editor.spud` is read-only (info, bosses, tags, objects, containers) | Every world edit (settings, containers, lodestones, bosses, tags, local copy, raw values), with JSON output and clear exit codes for scripts |
 | Linux | The library and command line run, and CI tests them on Ubuntu | Game/server running check (Windows only today, so on Linux it never blocks a save), a way to point at any save folder, finding a dedicated server's save location, and a Linux release |
 | GUI | Windows app | Linux GUI is untested |
+| Later | | Moving buildings between worlds, once world editing is better understood |
 
 ## What it edits
 
@@ -212,20 +213,22 @@ These things are not known. Contributions with evidence are welcome.
 Want to help fill this in? See the [testing guide](TESTING.md).
 
 <!-- MAINTAINER: fill in as in-game testing happens. -->
-| Feature | Game build | In-game result | Date |
-|---|---|---|---|
-| Inventory edits / Add Items | _TBD_ | _not yet tested_ | |
-| Skills | _TBD_ | _not yet tested_ | |
-| Unlocks | _TBD_ | _not yet tested_ | |
-| Main Quest revert (which checkpoint?) | _TBD_ | _not yet tested_ | |
-| Side Quests revert (which checkpoint?) | _TBD_ | _not yet tested_ | |
-| World tab edits | _TBD_ | _not yet tested_ | |
-| Lodestones (activate/remove) | _TBD_ | _not yet tested_ | |
-| World settings (name, password, crossplay, clock, custom values) | _TBD_ | _not yet tested_ | |
-| Local copy of a server world | _TBD_ | _not yet tested_ | |
-| SpudCache clearing (move on save or after a restore) | _TBD_ | _not yet tested_ | |
-| Containers (chest edits) | _TBD_ | _not yet tested_ | |
-| Advanced browser edits | _TBD_ | _not yet tested_ | |
-| Station / weather / world-event JSON edits | _TBD_ | _not yet tested_ | |
-| Map (fog, urns, burrows) | _TBD_ | _not yet tested_ | |
-| Characters (duplicate, rename, delete, import) | _TBD_ | _not yet tested_ | |
+The rows match the testing guide and the test report form. "Reports" counts confirmed reports, for example "2 worked, 1 partly".
+
+| Feature | Game build | In-game result | Reports | Date |
+|---|---|---|---|---|
+| Read-only views (run summary, ownership, containers list) | _TBD_ | _not yet tested_ | 0 | |
+| Skills | _TBD_ | _not yet tested_ | 0 | |
+| Inventory edits / Add Items | _TBD_ | _not yet tested_ | 0 | |
+| Unlocks | _TBD_ | _not yet tested_ | 0 | |
+| Map (fog, urns, burrows) | _TBD_ | _not yet tested_ | 0 | |
+| Characters (duplicate, rename, delete, export, import) | _TBD_ | _not yet tested_ | 0 | |
+| Main Quest revert (which checkpoint?) | _TBD_ | _not yet tested_ | 0 | |
+| Side Quests revert (which checkpoint?) | _TBD_ | _not yet tested_ | 0 | |
+| SpudCache clearing (move on save or after a restore) | _TBD_ | _not yet tested_ | 0 | |
+| Defeated bosses / progress tags | _TBD_ | _not yet tested_ | 0 | |
+| Lodestones (activate/remove) | _TBD_ | _not yet tested_ | 0 | |
+| World settings (name, password, crossplay, time of day, custom values) | _TBD_ | _not yet tested_ | 0 | |
+| Local copy of a server world | _TBD_ | _not yet tested_ | 0 | |
+| Containers (chest edits) | _TBD_ | _not yet tested_ | 0 | |
+| Advanced browser / stations / weather / events | _TBD_ | _not yet tested_ | 0 | |

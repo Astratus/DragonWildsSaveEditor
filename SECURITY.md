@@ -30,4 +30,8 @@ Every release includes `SHA256SUMS.txt`. Compare it with:
 Get-FileHash .\DragonwildsSaveEditor-<version>-win64.zip
 ```
 
-Release assets are built only by the project's GitHub Actions workflow from tagged source.
+Release assets are built only by the project's GitHub Actions workflow from tagged source. From 0.2.0 on, each release zip also has a signed build provenance attestation, which proves it was built by that workflow from this repository. Check it with the [GitHub CLI](https://cli.github.com/):
+
+```powershell
+gh attestation verify .\DragonwildsSaveEditor-<version>-win64.zip --repo Astratus/DragonWildsSaveEditor
+```

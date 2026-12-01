@@ -59,6 +59,12 @@ These projects helped while the editor was built. Their data was used only to ve
 - **TatsumaYakoshi, [DragonWilds-Ultra](https://github.com/TatsumaYakoshi/DragonWilds-Ultra)**
 - **ChaniAtreides, [RSDragonwildsNotT10](https://github.com/ChaniAtreides/RSDragonwildsNotT10)**: a public sample save used to check quest states.
 
+## Testers
+
+Players whose in-game reports confirmed a result (see [docs/TESTING.md](docs/TESTING.md)). Thank you!
+
+_No confirmed reports yet. Yours could be the first._
+
 ## RuneScape: Dragonwilds Wiki
 
 Quest order, walkthrough details, the XP table, item durability, lodestone and map locations were checked against the

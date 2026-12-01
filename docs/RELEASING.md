@@ -73,7 +73,9 @@ zip test below.
 
 6. Watch the **Release** workflow under the repo's Actions tab (or `gh run watch`). It checks that
    the tag matches the package version, runs the tests, builds, creates a **draft** release with
-   `gh`, uploads the zip and `SHA256SUMS.txt`, and then publishes it.
+   `gh`, uploads the zip and `SHA256SUMS.txt`, and then publishes it. On the way it signs a build
+   provenance attestation for the zip (`actions/attest-build-provenance`) and appends the SHA256 and
+   verification steps to the release notes.
 
 **Pre-releases:** any `0.x` version, or any version with a suffix such as `1.0.0-rc.1`, is
 published as a GitHub pre-release. In-game testing is limited, so 0.1.0 is a pre-release. A plain
@@ -126,7 +128,7 @@ Use a clean folder, not the repo, so nothing from the source tree is picked up.
 2. Extract it, e.g. to `%TEMP%\dwtest`, and run `DragonwildsSaveEditor\DragonwildsSaveEditor.exe`.
 3. Check that:
    - no console window appears;
-   - the window title or About box shows the right version, and in Explorer,
+   - **Help > About** shows the right version, and in Explorer,
      *Properties > Details* shows the file and product version;
    - on first start (empty `LOCALAPPDATA`) no dialog appears and nothing is downloaded: the
      Add Items tab lists about 1,600 items and Help > About says "Item catalog: bundled
