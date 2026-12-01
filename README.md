@@ -10,10 +10,18 @@ Edit your inventory, skills and unlocks, or step a quest back to an earlier chec
 
 > **Unofficial.** Not affiliated with or endorsed by Jagex. For your own saves only, and no cheating in multiplayer or other shared play. Use at your own risk, and read the [disclaimer](DISCLAIMER.md) first.
 
-<!-- TODO: add a real screenshot at docs/images/main-window.png (taken with a throwaway character:
-the title bar shows the open file's name), then uncomment:
-![The editor's Inventory tab](docs/images/main-window.png)
--->
+![The editor's Inventory tab, with a sample character open](docs/images/main-window.png)
+
+<details>
+<summary><b>More screenshots</b></summary>
+
+![Skills tab: set any skill's level or XP](docs/images/skills.png)
+
+![Side Quests tab: revert a side quest to replay it](docs/images/side-quests.png)
+
+![Add Items tab: search the 1,600+ item catalog](docs/images/add-items.png)
+
+</details>
 
 ## Quick start in 60 seconds
 
